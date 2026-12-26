@@ -1,125 +1,318 @@
-# 本项目不计运行效率地为 vscode 添加样式与动画。
+# Teriri Custom Style（VS Code 毛玻璃与非线性动效）
 
-- 纯 CSS 编写，一定程度上保证了运行效率。（起码我用着不卡）
-- 有一个全局的线性窗口过渡，但是大部分常用的 UI 我都专门加上了非线性动画。
-
-# 目录
-- [一、预览列表](#1-主区域)
-    - [1. 主区域](#1-主区域)
-    - [2. 片区1](#2-片区-1)
-    - [3. 游离窗口](#3-游离窗口)
-- [二、使用方法](#使用方法)
-- [三、更新日志](#更新日志)
-
-
-## 1. 主区域
-- 切换动画 🎇
-  - 动画：添加进入动画。
-  - 
-    <img src="./Preview\GIF\主区域-切换动画.gif" />
-    
-- 标签栏动画 🔮
-  - 动画：添加进入动画，非线性移动动画与交互动画。
-  - 
-    <img src="./Preview\GIF\主区域-标签栏动画.gif" />
-
-- 代码提示 🔎
-  - 样式：添加毛玻璃，圆角，适当排版。
-  - 动画：添加非线性移动动画与进入动画。
-  - 
-    <img src="./Preview\GIF\主区域-代码提示.gif" />
-    
-- 顶部定位导航 📘
-  - 动画：添加进入动画。
-  - 
-    <img src="./Preview\GIF\主区域-顶部定位导航.gif" />
-
-- 顶部的粘性代码导航 🧲
-  - 样式：毛玻璃。
-  - 动画：添加非线性进入动画，为高度变化添加线性动画。
-  - 
-    <img src="./Preview\GIF\主区域-顶部粘性代码导航.gif" />
-
-- 关键字高亮 💡
-  - 动画：添加高亮动画
-  - 注意：每个主题的关键字类名都不一样，我这里的是 `span.mtk4`。
-  - 
-    <img src="./Preview\GIF\主区域-关键字高亮(mtk4).gif" />
-
-- 光标动画 📍
-  - 动画：
-    1. 添加炫酷的 RGB 光效。🌈🌈🌈
-    2. 自调了光标运动的贝塞尔曲线。（ GIF 帧率太低看不太出来，但实际上效果很棒！）
-       
-    <img src="./Preview\GIF\主区域-光标动画.gif" />
-
-- 快捷操作窗口 🛠
-  - 样式：老样子，毛玻璃，圆角。
-  - 动画：非线性进入动画与交互动画。
-  - 
-    <img src="./Preview\GIF\主区域-快捷操作窗口.gif" />
-
-- 鼠标悬停提示窗口 🎈
-  - 样式：老样子，圆角毛玻璃。
-  - 动画：非线性进入动画与移动动画。
-  - 
-    <img src="./Preview\GIF\主区域-鼠标悬停代码提示.gif" />
-
-- 所在行数显眼提示 🕯
-  - 动画：变大变亮。
-  - 
-    <img src="./Preview\GIF\主区域-所在行数.gif" />
-
-## 2. 片区 1
-- 切换动画 🔮
-  - 动画：套用主区域的动画。
-  - 
-    <img src="./Preview\GIF\片区1-切换动画.gif" />
-
-- 资源管理器 🗂
-  - 动画：
-    1. 添加进入动画与交互动画。
-    2. 添加文件状态指示图标。
-       
-    <img src="./Preview\GIF\片区1-资源管理器.gif" />
-
-- 查找替换 🔍
-  - 动画：老样子添加动画。
-  - 
-    <img src="./Preview\GIF\片区1-查找替换.gif" />
-
-## 3. 游离窗口
-- 右键菜单
-  - 样式：圆角毛玻璃。
-  - 动画：添加进入动画和交互动画。
-  - 
-    <img src="./Preview\GIF\游离窗口-右键菜单.gif" />
-
-#### 还有很多以前写的边边角角的小动画和样式，由于以前没有写 README 所以没办法记全，懒得全部写上来了。
+无需依赖第三方 CSS 加载器（如 APC / Custom CSS and JS Loader），开箱即用的独立 VS Code 视觉与交互美化扩展：为编辑器提供**可自由定制的毛玻璃质感、圆角浮层、彩虹流光光标与非线性交互动效**，并内置**一站式快捷控制面板、底部状态栏按钮、5 套实用中文预设方案、11 个独立模块开关、配置变更自动防抖联动**以及**跨平台安全备份与一键还原**能力。
 
 ---
 
-# 使用方法：
-1. 安装 CSS 加载器，我用的是 <a href="https://marketplace.visualstudio.com/items?itemName=drcika.apc-extension">Apc Customize UI++</a>, 当然你可以选择诸如 `Custom CSS and JS Loader` 之类的，能加载 CSS 文件就行。
-2. 导入里面所有 CSS 文件：
-   ```
-   # 文档撰写日期为 2024 年 7 月 20 日 00:24:46，该文件列表可能具有时效性。
-   vscode-teriri-custom-style/index.css
-   vscode-teriri-custom-style/temp.css
-   vscode-teriri-custom-style/Style/Active/index.css
-   vscode-teriri-custom-style/Style/teriri-style.css
-   vscode-teriri-custom-style/Animate/teriri-animate.css
-   vscode-teriri-custom-style/Animate/Active/index.css
-   vscode-teriri-custom-style/Animate/Scrolling/index.css
-   vscode-teriri-custom-style/Animate/Misc/index.css
-   vscode-teriri-custom-style/Animate/Tabs/index-flip.css
-   ```
-   
+## 目录
+
+- [核心特性](#核心特性)
+- [效果预览](#效果预览)
+- [安装与快速上手](#安装与快速上手)
+- [内置预设方案一览](#内置预设方案一览)
+- [命令一览](#命令一览)
+- [完整配置项说明](#完整配置项说明)
+- [权限与常见问题排查](#权限与常见问题排查)
+- [本地开发、打包与发布指南](#本地开发打包与发布指南)
+
 ---
 
-# 更新日志：
-- 2024.7.9: 
-  - 代码提示框
-    - 样式: 添加圆角与毛玻璃效果。
-    - 动画: 添加非线性交互动画，添加移动过渡。
-- 2024.7.9: 初始化远程仓库。
+## 核心特性
+
+- **零外部依赖，独立注入与安全还原**
+  - 内置跨平台 `workbench.html`（兼容 `workbench.esm.html`）自动探测引擎，支持 Windows / macOS / Linux 下的 VS Code、VS Code Insiders、VSCodium、Cursor 与 Windsurf。
+  - 首次注入及编辑器版本升级覆盖后自动创建纯净备份（`.teriri-backup`）；使用明确起止注释标记实现幂等更新与字节级干净移除，并在卸载扩展时自动执行还原清理。
+- **便捷交互体验**
+  - **快捷控制面板（QuickPick）**：一站式完成启用/禁用切换、预设切换、11 个模块多选开关、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格/主题模式快捷调节，以及路径与注入状态诊断。
+  - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `已禁用` / `待重载`），悬停提示已启用模块数、当前预设与注入状态，点击直接打开控制面板。
+  - **配置变更自动联动**：修改 `teririStyle.*` 设置后自动防抖（600ms）重新生成并注入样式，切换深浅色主题时在 `auto` 模式下自动同步适配色调。
+- **高度可定制与无障碍友好**
+  - 11 个 UI 区域模块可独立开关，所有视觉/动效参数通过 CSS 变量下发。
+  - 内置 3 套标签页入场动效（`flip` / `scale` / `slide`）、3 种光标风格（`rainbow` / `solid` / `default`），支持 `prefers-reduced-motion` 无障碍降级与内联/外部自定义 CSS 扩展。
+
+---
+
+## 效果预览
+
+### 1. 主区域
+
+- **切换动画** 🎇：添加非线性进入动画。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%88%87%E6%8D%A2%E5%8A%A8%E7%94%BB.gif" alt="主区域-切换动画" />
+
+- **标签栏动画** 🔮：支持 3D 翻转（`flip`）、缩放弹出（`scale`）、横向滑入（`slide`）三种风格及非线性移动与交互动画。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E6%A0%87%E7%AD%BE%E6%A0%8F%E5%8A%A8%E7%94%BB.gif" alt="主区域-标签栏动画" />
+
+- **代码提示** 🔎：毛玻璃、圆角、排版优化与非线性移动/进入动画。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E4%BB%A3%E7%A0%81%E6%8F%90%E7%A4%BA.gif" alt="主区域-代码提示" />
+
+- **顶部定位导航（面包屑）** 📘：添加进入动画。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E9%A1%B6%E9%83%A8%E5%AE%9A%E4%BD%8D%E5%AF%BC%E8%88%AA.gif" alt="主区域-顶部定位导航" />
+
+- **顶部粘性代码导航（Sticky Scroll）** 🧲：毛玻璃背景、非线性进入与高度平滑过渡。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E9%A1%B6%E9%83%A8%E7%B2%98%E6%80%A7%E4%BB%A3%E7%A0%81%E5%AF%BC%E8%88%AA.gif" alt="主区域-顶部粘性代码导航" />
+
+- **关键字高亮** 💡：可通过 `teririStyle.typography.keywordHighlightSelector` 按当前配色主题自由指定选择器（如 `span.mtk4`、`span.mtk8`）。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%85%B3%E9%94%AE%E5%AD%97%E9%AB%98%E4%BA%AE(mtk4).gif" alt="主区域-关键字高亮" />
+
+- **光标动画** 📍：炫酷 RGB 彩虹流光 / 单色发光光晕，搭配顺滑贝塞尔曲线移动。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%85%89%E6%A0%87%E5%8A%A8%E7%94%BB.gif" alt="主区域-光标动画" />
+
+- **快捷操作窗口** 🛠：毛玻璃圆角与非线性入场交互。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%BF%AB%E6%8D%B7%E6%93%8D%E4%BD%9C%E7%AA%97%E5%8F%A3.gif" alt="主区域-快捷操作窗口" />
+
+- **鼠标悬停提示窗口** 🎈：圆角毛玻璃与非线性移动/入场。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E9%BC%A0%E6%A0%87%E6%82%AC%E5%81%9C%E4%BB%A3%E7%A0%81%E6%8F%90%E7%A4%BA.gif" alt="主区域-鼠标悬停代码提示" />
+
+- **所在行数显眼提示** 🕯：当前行号变大变亮。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E6%89%80%E5%9C%A8%E8%A1%8C%E6%95%B0.gif" alt="主区域-所在行数" />
+
+### 2. 侧边栏与查找替换
+
+- **侧边栏切换动画** 🔮：
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E7%89%87%E5%8C%BA1-%E5%88%87%E6%8D%A2%E5%8A%A8%E7%94%BB.gif" alt="片区1-切换动画" />
+
+- **资源管理器** 🗂：文件列表入场与交互动画、文件状态指示图标。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E7%89%87%E5%8C%BA1-%E8%B5%84%E6%BA%90%E7%AE%A1%E7%90%86%E5%99%A8.gif" alt="片区1-资源管理器" />
+
+- **查找替换** 🔍：平滑弹出与交互过渡。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E7%89%87%E5%8C%BA1-%E6%9F%A5%E6%89%BE%E6%9B%BF%E6%8D%A2.gif" alt="片区1-查找替换" />
+
+### 3. 游离窗口
+
+- **右键菜单** ✨：圆角毛玻璃、入场与悬停交互动效。
+
+  <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E6%B8%B8%E7%A6%BB%E7%AA%97%E5%8F%A3-%E5%8F%B3%E9%94%AE%E8%8F%9C%E5%8D%95.gif" alt="游离窗口-右键菜单" />
+
+---
+
+## 安装与快速上手
+
+### 方式一：从扩展市场安装（发布后）
+在 VS Code 扩展面板搜索 **Teriri Custom Style**（或通过 Open VSX 搜索 `teriri.vscode-teriri-custom-style`）并点击安装。
+
+### 方式二：通过 `.vsix` 本地安装包安装
+1. 下载或本地构建 `vscode-teriri-custom-style-1.0.0.vsix`。
+2. 在 VS Code 扩展视图右上角点击 `...` -> **从 VSIX 安装...**，或执行命令行：
+   ```bash
+   code --install-extension vscode-teriri-custom-style-1.0.0.vsix
+   ```
+
+### 快速上手
+1. **首次启用**：安装完成后，点击底部状态栏的 **`Teriri: 已启用`** 按钮，或按 `Ctrl+Shift+P`（macOS：`Cmd+Shift+P`）执行 **`Teriri 样式: 启用并应用样式`**，按提示点击 **立即重载窗口** 即可生效。
+2. **快捷控制面板**：随时点击状态栏按钮或执行 **`Teriri 样式: 打开快捷控制面板`**，即可在一站式菜单中：
+   - 一键启用/禁用或重新应用样式；
+   - 在 5 套内置预设方案间快速切换；
+   - 打开多选面板勾选/取消 11 个样式模块；
+   - 快速微调模糊度、不透明度、圆角、动效倍率、标签页风格、光标风格与主题模式；
+   - 查看当前探测到的 `workbench.html` 路径、注入状态与备份状态。
+3. **修改设置自动生效**：默认开启 `teririStyle.autoApplyOnConfigChange`，在 VS Code 设置页面调整任意样式参数后，扩展会自动防抖（600ms）重新生成并注入，再按 `reloadStrategy` 提示重载窗口。
+
+> **关于 VS Code“安装似乎已损坏”提示**：由于样式注入修改了 `workbench.html`，VS Code 首次重载后可能会在右下角弹出“您的 Code 安装似乎已损坏”提示，点击该提示的齿轮图标选择“不再显示”即可（本扩展不会修改任何核心业务逻辑，并保留完整纯净备份）。
+
+---
+
+## 内置预设方案一览
+
+执行 **`Teriri 样式: 切换预设方案`** 或在快捷控制面板中选择预设即可一键应用：
+
+| 预设名称 | 适用场景 | 核心参数特点 |
+| --- | --- | --- |
+| **均衡默认** | 绝大多数日常开发场景（推荐） | 模糊 `12px`、不透明度 `0.2`、圆角 `12px`、流畅缓动 `1.0x`、全模块启用、彩虹光标 |
+| **极致毛玻璃** | 追求通透磨砂玻璃视觉层次 | 模糊 `24px`、不透明度 `0.12`、饱和度 `150%`、圆角 `18px`、缩放标签页动效、单色发光光标 |
+| **轻量极速** | 低配设备或追求极速响应的高频开发 | 模糊 `6px`、不透明度 `0.45`、利落缓动 `0.55x`、关闭窗口/滚动/侧边栏/标签页重动效、原生光标 |
+| **静态无动效** | 仅需毛玻璃与排版美化、不希望任何动画 | `motion.enabled = false`、模糊 `12px`、不透明度 `0.25`、圆角 `12px`、原生光标 |
+| **炫彩经典** | 完整还原原始项目的炫彩与弹性非线性风格 | 彩虹光标 `4px` + 光晕、弹性缓动 `bouncy`、3D 翻转标签页、高饱和毛玻璃（`14px` / `140%`） |
+
+---
+
+## 命令一览
+
+在命令面板（`Ctrl+Shift+P` / `Cmd+Shift+P`）中输入 `Teriri 样式` 即可快速检索全部命令：
+
+| 命令 ID | 命令名称 | 功能说明 |
+| --- | --- | --- |
+| `teririStyle.openControlPanel` | `Teriri 样式: 打开快捷控制面板` | 打开一站式 QuickPick 控制面板（状态栏点击默认触发） |
+| `teririStyle.toggleEnabled` | `Teriri 样式: 一键切换启用/禁用` | 在启用注入与禁用还原之间快速切换 |
+| `teririStyle.selectPreset` | `Teriri 样式: 切换预设方案` | 选择并应用 5 套内置中文预设方案 |
+| `teririStyle.toggleModules` | `Teriri 样式: 快速开关样式模块` | 多选勾选/取消 11 个 UI 区域的样式模块并立即应用 |
+| `teririStyle.enable` | `Teriri 样式: 启用并应用样式` | 强制开启总开关并生成注入样式 |
+| `teririStyle.disable` | `Teriri 样式: 禁用并还原原始样式` | 关闭总开关并还原纯净原始 `workbench.html` |
+| `teririStyle.reapply` | `Teriri 样式: 重新应用样式` | 按当前配置重新生成并幂等更新注入（编辑器升级后推荐执行） |
+| `teririStyle.resetConfig` | `Teriri 样式: 恢复默认配置` | 二次确认后重置全部扩展配置为默认值并重新应用 |
+| `teririStyle.openSettings` | `Teriri 样式: 打开扩展设置` | 直接跳转到本扩展的 VS Code 设置面板 |
+
+---
+
+## 完整配置项说明
+
+所有配置项均使用统一前缀 `teririStyle.*`，在 VS Code 设置界面中按以下 6 大分组展示：
+
+### 1. 基础与注入设置
+
+| 配置项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `teririStyle.enabled` | `boolean` | `true` | 全局总开关：控制是否启用 Teriri 自定义样式与动效 |
+| `teririStyle.reloadStrategy` | `'prompt' \| 'auto' \| 'none'` | `'prompt'` | 应用或还原后的窗口重载策略：`prompt`（弹窗确认）/ `auto`（自动重载）/ `none`（仅通知） |
+| `teririStyle.workbenchHtmlPath` | `string` | `""` | 手动指定 VS Code 安装目录或 `workbench.html`（含 `workbench.esm.html`）完整路径；留空自动探测 |
+| `teririStyle.autoApplyOnConfigChange` | `boolean` | `true` | 修改扩展设置后自动防抖（600ms）重新生成并注入样式 |
+| `teririStyle.ui.showStatusBar` | `boolean` | `true` | 是否在底部状态栏显示快捷控制按钮 |
+
+### 2. 模块开关（11 个区域模块）
+
+| 配置项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `teririStyle.modules.glassmorphism` | `boolean` | `true` | 毛玻璃与背景透明基础支持（窗口透明容器、底色统一、基础圆角） |
+| `teririStyle.modules.sidebar` | `boolean` | `true` | 侧边栏与资源管理器样式及动效（入场、展开过渡、文件状态图标、扩展列表） |
+| `teririStyle.modules.editor` | `boolean` | `true` | 编辑器区域（当前行号放大高亮、粘性代码导航毛玻璃、面包屑、提示灯泡、关键字光效） |
+| `teririStyle.modules.tabs` | `boolean` | `true` | 标签页样式与新建/移动/激活/悬停动效 |
+| `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板、顶部命令中心、查找替换、代码补全与悬停文档浮层 |
+| `teririStyle.modules.statusBar` | `boolean` | `true` | 底部状态栏圆角、微透明玻璃质感与状态项交互过渡 |
+| `teririStyle.modules.activityBar` | `boolean` | `true` | 左侧活动栏图标过渡、微透明背景与选中高亮动效 |
+| `teririStyle.modules.notifications` | `boolean` | `true` | 通知中心与弹出通知毛玻璃背景、圆角及入场动效 |
+| `teririStyle.modules.menus` | `boolean` | `true` | 右键菜单、上下文下拉菜单与悬停提示气泡毛玻璃及入场动效 |
+| `teririStyle.modules.scrollbar` | `boolean` | `true` | 滚动条圆角外观、列表侧滑入场与聚焦放大过渡动效 |
+| `teririStyle.modules.windowTransition` | `boolean` | `true` | 窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画 |
+
+### 3. 视觉参数
+
+| 配置项 | 类型 | 默认值 | 范围与说明 |
+| --- | --- | --- | --- |
+| `teririStyle.visual.blur` | `number` | `12` | 毛玻璃背景模糊半径（`0–40` px） |
+| `teririStyle.visual.opacity` | `number` | `0.2` | 浮层与弹窗背景不透明度（`0–1`，`0` 完全透明，`1` 完全不透明） |
+| `teririStyle.visual.brightness` | `number` | `120` | 毛玻璃背景亮度百分比（`50–200` %） |
+| `teririStyle.visual.saturate` | `number` | `120` | 毛玻璃背景饱和度百分比（`50–250` %） |
+| `teririStyle.visual.borderRadius` | `number` | `12` | 弹窗、菜单、提示框与悬停浮层圆角半径（`0–28` px） |
+| `teririStyle.visual.listRowBorderRadius` | `number` | `4` | 列表行（资源管理器文件项、命令面板选项等）圆角半径（`0–16` px） |
+
+### 4. 动效参数
+
+| 配置项 | 类型 | 默认值 | 可选值 / 范围与说明 |
+| --- | --- | --- | --- |
+| `teririStyle.motion.enabled` | `boolean` | `true` | 动效总开关；关闭后禁用全部过渡与关键帧动画 |
+| `teririStyle.motion.durationScale` | `number` | `1` | 全局动画时长倍率（`0.2–3`，小于 `1` 更快，大于 `1` 更慢） |
+| `teririStyle.motion.baseDuration` | `number` | `300` | 基础动画与窗口过渡参考时长（`50–1000` ms） |
+| `teririStyle.motion.easing` | `string` | `'smooth'` | 缓动曲线预设：`smooth`（流畅）/ `bouncy`（弹性）/ `snappy`（利落）/ `linear`（线性） |
+| `teririStyle.motion.tabStyle` | `string` | `'flip'` | 新建标签页动效风格：`flip`（3D 翻转）/ `scale`（缩放弹出）/ `slide`（横向滑入） |
+| `teririStyle.motion.respectReducedMotion` | `boolean` | `true` | 是否遵循系统“减弱动态效果”（`prefers-reduced-motion: reduce`）无障碍设置 |
+
+### 5. 主题与排版个性化
+
+| 配置项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `teririStyle.theme.mode` | `'auto' \| 'dark' \| 'light'` | `'auto'` | 毛玻璃与阴影的深浅色适配策略（`auto` 会随当前 VS Code 主题自动切换） |
+| `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'rainbow'` | 光标风格：彩虹流光 / 自定义单色发光 / 原生光标 |
+| `teririStyle.cursor.width` | `number` | `3` | 自定义光标宽度（`1–8` px，`default` 模式下不生效） |
+| `teririStyle.cursor.glow` | `boolean` | `true` | 是否启用光标柔和发光光晕（`default` 模式下不生效） |
+| `teririStyle.cursor.color` | `string` | `'#00e5ff'` | 单色发光光标颜色（仅 `cursor.style = 'solid'` 时生效） |
+| `teririStyle.typography.uiFontFamily` | `string` | `""` | 自定义 VS Code 主界面字体族；留空保持系统默认 |
+| `teririStyle.typography.hoverFontFamily` | `string` | `"\"JetBrains Mono\", \"霞鹜文楷等宽\", monospace"` | 代码悬停提示框字体族；留空继承编辑器默认 |
+| `teririStyle.typography.keywordHighlightSelector` | `string` | `'span.mtk8'` | 关键字高亮光效 Token 选择器；留空可禁用关键字光效 |
+
+### 6. 自定义扩展 CSS
+
+| 配置项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `teririStyle.customCss` | `string` | `""` | 直接追加在生成样式末尾的内联 CSS 片段 |
+| `teririStyle.customCssPath` | `string` | `""` | 外部自定义 CSS 文件路径（支持绝对路径与 `~/` 用户目录路径） |
+
+---
+
+## 权限与常见问题排查
+
+### 1. 写入 `workbench.html` 时提示权限不足（`EACCES` / `EPERM`）
+
+当编辑器安装在系统受保护目录时，普通用户可能无写入权限，可按操作系统处理：
+
+- **Windows**
+  - 右键 VS Code 快捷方式选择 **以管理员身份运行**，执行一次应用后再正常使用；
+  - 或将 VS Code 改用 **User Installer（用户版）** 安装至 `%LOCALAPPDATA%\Programs\Microsoft VS Code`（默认当前用户可写，无需管理员权限）。
+- **macOS**
+  - 为当前用户授予安装目录写权限（以标准 VS Code 为例）：
+    ```bash
+    sudo chown -R "$(whoami)" "/Applications/Visual Studio Code.app/Contents/Resources/app/out/vs/code"
+    ```
+- **Linux**
+  - 为 `workbench` 目录授予当前用户写权限（以 Debian/Ubuntu 的 `/usr/share/code` 为例）：
+    ```bash
+    sudo chown -R "$(whoami)" /usr/share/code/resources/app/out/vs/code
+    ```
+  - **注意 Snap / Flatpak 只读沙箱**：Snap（`/snap/code/...`）挂载为只读文件系统（`EROFS`），无法直接修改内部 HTML；建议改用官方 `.deb` / `.rpm` / `.tar.gz` 包安装。
+
+### 2. VS Code 版本升级后样式失效
+VS Code 升级时会用新版纯净文件覆盖 `workbench.html`。升级完成后只需点击状态栏按钮或执行 **`Teriri 样式: 重新应用样式`**，扩展会自动将新版纯净文件刷新为新备份并重新注入。
+
+### 3. 便携版、自定义目录或 Cursor / VSCodium / Insiders 未被自动识别
+在设置中配置 `teririStyle.workbenchHtmlPath`，可直接填写：
+- 编辑器安装根目录（如 `/opt/cursor` 或 `D:\Apps\VSCode-Portable`），扩展会自动向下探测 `workbench.esm.html` / `workbench.html`；
+- 或直接填写目标 `workbench.html` / `workbench.esm.html` 的完整文件路径。
+
+可随时在快捷控制面板中点击 **`查看 workbench.html 路径与注入状态`** 核实当前命中路径。
+
+### 4. 如何彻底还原与卸载
+- **临时关闭**：执行 **`Teriri 样式: 禁用并还原原始样式`**，扩展会优先从 `.teriri-backup` 恢复原始文件并清理备份，即使备份缺失也能通过注释标记字节级干净移除。
+- **卸载扩展**：卸载时会自动触发 `vscode:uninstall` 钩子脚本，批量清理所有已记录路径的注入内容。
+
+---
+
+## 本地开发、打包与发布指南
+
+### 环境要求
+- Node.js `>= 18.x`
+- VS Code `>= 1.85.0`
+
+### 常用开发命令
+```bash
+# 安装依赖
+npm install
+
+# TypeScript 严格模式类型检查
+npm run typecheck
+
+# 构建扩展与卸载钩子脚本（dist/extension.js & dist/uninstall.js）
+npm run build
+
+# 监听源码变更自动增量构建
+npm run watch
+
+# 运行全部单元测试（使用 Node.js 内置 node:test）
+npm test
+
+# 打包为 .vsix 安装包
+npm run package
+```
+
+### 调试扩展
+在 VS Code 中打开本仓库后按 `F5`（已配置 `.vscode/launch.json` 与 `.vscode/tasks.json`），将自动构建并启动 Extension Development Host 窗口进行交互调试。
+
+### 发布到 VS Code Marketplace 与 Open VSX
+1. 在 `package.json` 中确认 `publisher`、`version` 与 `CHANGELOG.md` 均已更新。
+2. 登录并发布到 **Visual Studio Marketplace**：
+   ```bash
+   npx vsce login <your-publisher-id>
+   npm run publish:vsce
+   ```
+3. 发布到 **Open VSX Registry**（供 VSCodium / Cursor / Windsurf 等用户安装）：
+   ```bash
+   npx ovsx publish -p <your-open-vsx-token>
+   # 或在已配置 OVSX_PAT 环境变量时直接执行
+   npm run publish:ovsx
+   ```
+
+---
+
+## 许可协议
+
+本项目基于 [ISC License](./LICENSE) 开源。原有 `Style/` 与 `Animate/` 目录文件均完整保留并被扩展运行时按模块复用。

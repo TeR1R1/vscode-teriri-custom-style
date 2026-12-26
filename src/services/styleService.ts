@@ -1,0 +1,420 @@
+import * as fs from 'fs';
+import * as vscode from 'vscode';
+import { AUTO_APPLY_DEBOUNCE_MS, CONFIG_SECTION } from '../constants';
+import {
+  DebouncedTaskRunner,
+  shouldTriggerAutoApply,
+} from '../config/autoSync';
+import { parseConfig } from '../config/parser';
+import { getResettableConfigKeys } from '../config/presets';
+import { InjectorError } from '../injector/errors';
+import {
+  applyCssToFile,
+  getBackupPath,
+  restoreFile,
+} from '../injector/fileInjector';
+import { isHtmlPatched } from '../injector/htmlPatcher';
+import { resolveWorkbenchHtmlPath } from '../injector/pathResolver';
+import { generateCss } from '../styles/generator';
+import {
+  InjectionStatusSnapshot,
+  ReloadStrategy,
+  TeririStyleConfig,
+} from '../types';
+import { StatusBarController } from '../ui/statusBar';
+
+export interface ApplyStyleOptions {
+  /** 是否在执行前强制将 teririStyle.enabled 置为 true */
+  forceEnableSetting?: boolean;
+  /** 操作来源说明，用于拼接通知文案 */
+  reasonLabel?: string;
+}
+
+/**
+ * 样式核心服务：统一协调配置读取、批量写入、样式注入/还原、
+ * 重入抑制防抖联动、主题监听与状态栏刷新。
+ */
+export class StyleService implements vscode.Disposable {
+  private pendingReload = false;
+  private lastKnownEnabled: boolean;
+  private pendingAutoAction: 'apply' | 'restore' = 'apply';
+  private readonly debouncedRunner: DebouncedTaskRunner;
+  private readonly statusBar: StatusBarController;
+
+  constructor(private readonly context: vscode.ExtensionContext) {
+    this.statusBar = new StatusBarController();
+    this.lastKnownEnabled = this.readConfig().enabled;
+    this.debouncedRunner = new DebouncedTaskRunner(
+      () => this.executePendingAutoSync(),
+      AUTO_APPLY_DEBOUNCE_MS,
+    );
+    this.refreshStatusBar();
+  }
+
+  /** 读取并解析当前生效的扩展配置 */
+  public readConfig(): TeririStyleConfig {
+    const wsConfig = vscode.workspace.getConfiguration(CONFIG_SECTION);
+    return parseConfig(wsConfig);
+  }
+
+  /** 当前是否存在已写入但尚未重载窗口的变更 */
+  public isPendingReload(): boolean {
+    return this.pendingReload;
+  }
+
+  /** 探测当前 workbench.html 路径、注入标记与备份状态 */
+  public inspectInjectionStatus(
+    config: TeririStyleConfig = this.readConfig(),
+  ): InjectionStatusSnapshot {
+    try {
+      const resolved = resolveWorkbenchHtmlPath({
+        customPath: config.workbenchHtmlPath,
+        appRoot: vscode.env.appRoot,
+      });
+      const content = fs.readFileSync(resolved.workbenchHtmlPath, 'utf8');
+      return {
+        resolved: true,
+        targetPath: resolved.workbenchHtmlPath,
+        source: resolved.source,
+        isPatched: isHtmlPatched(content),
+        hasBackup: fs.existsSync(getBackupPath(resolved.workbenchHtmlPath)),
+      };
+    } catch (error) {
+      const errorMessage =
+        error instanceof InjectorError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : String(error);
+      return {
+        resolved: false,
+        isPatched: false,
+        hasBackup: false,
+        errorMessage,
+      };
+    }
+  }
+
+  /** 立即刷新底部状态栏 */
+  public refreshStatusBar(
+    config: TeririStyleConfig = this.readConfig(),
+  ): void {
+    const snapshot = this.inspectInjectionStatus(config);
+    this.statusBar.refresh({
+      config,
+      snapshot,
+      pendingReload: this.pendingReload,
+    });
+  }
+
+  /** 打开本扩展的 VS Code 设置页 */
+  public async openSettings(): Promise<void> {
+    await vscode.commands.executeCommand(
+      'workbench.action.openSettings',
+      `@ext:${this.context.extension.id}`,
+    );
+  }
+
+  /** 统一错误提示（含跨平台权限修复指引） */
+  public async reportError(
+    error: unknown,
+    operationName: string,
+  ): Promise<void> {
+    if (error instanceof InjectorError) {
+      const openSettingsBtn = '打开扩展设置';
+      const choice = await vscode.window.showErrorMessage(
+        `Teriri 样式${operationName}失败：${error.toUserMessage()}`,
+        openSettingsBtn,
+      );
+      if (choice === openSettingsBtn) {
+        await this.openSettings();
+      }
+      return;
+    }
+
+    const detail = error instanceof Error ? error.message : String(error);
+    await vscode.window.showErrorMessage(
+      `Teriri 样式${operationName}失败：${detail}`,
+    );
+  }
+
+  /**
+   * 在重入抑制窗口内批量更新配置项，避免 onDidChangeConfiguration 触发多次重复注入与弹窗。
+   */
+  public async updateSettingsBatch(
+    updates: Record<string, unknown>,
+    options: { applyAfter?: boolean; reasonLabel?: string } = {},
+  ): Promise<void> {
+    const { applyAfter = true, reasonLabel } = options;
+
+    await this.debouncedRunner.runSuppressed(async () => {
+      const wsConfig = vscode.workspace.getConfiguration(CONFIG_SECTION);
+      for (const [key, value] of Object.entries(updates)) {
+        await wsConfig.update(key, value, vscode.ConfigurationTarget.Global);
+      }
+      this.lastKnownEnabled = this.readConfig().enabled;
+    });
+
+    this.refreshStatusBar();
+
+    if (applyAfter) {
+      const config = this.readConfig();
+      if (config.enabled) {
+        await this.applyCurrentStyle({ reasonLabel });
+      } else {
+        await vscode.window.showInformationMessage(
+          `${reasonLabel ? `${reasonLabel}，` : ''}配置已保存（当前样式处于禁用状态，启用后将自动生效）。`,
+        );
+      }
+    }
+  }
+
+  /**
+   * 应用当前配置生成的样式到 workbench.html。
+   */
+  public async applyCurrentStyle(
+    options: ApplyStyleOptions = {},
+  ): Promise<void> {
+    const { forceEnableSetting = false, reasonLabel } = options;
+
+    if (forceEnableSetting) {
+      await this.debouncedRunner.runSuppressed(async () => {
+        const wsConfig = vscode.workspace.getConfiguration(CONFIG_SECTION);
+        if (wsConfig.get<boolean>('enabled') === false) {
+          await wsConfig.update('enabled', true, vscode.ConfigurationTarget.Global);
+        }
+        this.lastKnownEnabled = true;
+      });
+    }
+
+    const config = this.readConfig();
+    this.lastKnownEnabled = config.enabled;
+
+    const resolved = resolveWorkbenchHtmlPath({
+      customPath: config.workbenchHtmlPath,
+      appRoot: vscode.env.appRoot,
+    });
+
+    if (!config.enabled) {
+      const result = restoreFile(resolved.workbenchHtmlPath);
+      if (result.action === 'noop') {
+        this.refreshStatusBar(config);
+        await vscode.window.showInformationMessage(
+          '全局总开关 teririStyle.enabled 当前为关闭状态，且未检测到已注入样式。',
+        );
+        return;
+      }
+      this.pendingReload = true;
+      this.refreshStatusBar(config);
+      await this.handleReloadStrategy(
+        config.reloadStrategy,
+        '检测到全局总开关已关闭，已安全还原原始样式。',
+      );
+      return;
+    }
+
+    const generated = generateCss(config, {
+      assetsRoot: this.context.extensionPath,
+      detectedColorTheme: this.detectColorThemeKind(),
+    });
+
+    for (const warning of generated.warnings) {
+      void vscode.window.showWarningMessage(`Teriri 样式提示：${warning}`);
+    }
+
+    const result = applyCssToFile(resolved.workbenchHtmlPath, generated.css);
+    this.pendingReload = true;
+    this.refreshStatusBar(config);
+
+    const prefix = reasonLabel ? `${reasonLabel}，` : '';
+    const actionLabel =
+      result.action === 'injected'
+        ? `${prefix}已成功启用并注入样式（共启用 ${generated.enabledModules.length} 个模块）。`
+        : `${prefix}已成功更新样式注入（共启用 ${generated.enabledModules.length} 个模块）。`;
+
+    await this.handleReloadStrategy(config.reloadStrategy, actionLabel);
+  }
+
+  /**
+   * 禁用样式并还原原始 workbench.html。
+   */
+  public async disableAndRestore(
+    options: { updateEnabledSetting?: boolean } = {},
+  ): Promise<void> {
+    const { updateEnabledSetting = true } = options;
+
+    if (updateEnabledSetting) {
+      await this.debouncedRunner.runSuppressed(async () => {
+        const wsConfig = vscode.workspace.getConfiguration(CONFIG_SECTION);
+        if (wsConfig.get<boolean>('enabled') !== false) {
+          await wsConfig.update('enabled', false, vscode.ConfigurationTarget.Global);
+        }
+        this.lastKnownEnabled = false;
+      });
+    }
+
+    const config = this.readConfig();
+    this.lastKnownEnabled = config.enabled;
+
+    const resolved = resolveWorkbenchHtmlPath({
+      customPath: config.workbenchHtmlPath,
+      appRoot: vscode.env.appRoot,
+    });
+
+    const result = restoreFile(resolved.workbenchHtmlPath);
+    if (result.action === 'noop') {
+      this.refreshStatusBar(config);
+      await vscode.window.showInformationMessage(
+        '当前未检测到已注入的 Teriri 样式，无需还原。',
+      );
+      return;
+    }
+
+    this.pendingReload = true;
+    this.refreshStatusBar(config);
+    await this.handleReloadStrategy(
+      config.reloadStrategy,
+      '已禁用 Teriri 样式并还原原始 workbench.html 文件。',
+    );
+  }
+
+  /** 一键切换启用/禁用状态 */
+  public async toggleEnabled(): Promise<void> {
+    const config = this.readConfig();
+    if (config.enabled) {
+      await this.disableAndRestore({ updateEnabledSetting: true });
+    } else {
+      await this.applyCurrentStyle({
+        forceEnableSetting: true,
+        reasonLabel: '已切换为启用状态',
+      });
+    }
+  }
+
+  /**
+   * 恢复全部扩展配置为默认值，并自动重新应用一次样式。
+   */
+  public async resetAllSettings(): Promise<void> {
+    const keys = getResettableConfigKeys();
+    await this.debouncedRunner.runSuppressed(async () => {
+      const wsConfig = vscode.workspace.getConfiguration(CONFIG_SECTION);
+      for (const key of keys) {
+        await wsConfig.update(key, undefined, vscode.ConfigurationTarget.Global);
+      }
+      this.lastKnownEnabled = this.readConfig().enabled;
+    });
+
+    this.refreshStatusBar();
+    await this.applyCurrentStyle({ reasonLabel: '已恢复默认配置' });
+  }
+
+  /**
+   * 响应 vscode.workspace.onDidChangeConfiguration：
+   * 1. 立即刷新状态栏；
+   * 2. 若启用了 autoApplyOnConfigChange 且非内部批量写入窗口，按 600ms 防抖自动应用或还原。
+   */
+  public handleConfigurationChange(
+    event: vscode.ConfigurationChangeEvent,
+  ): void {
+    if (!event.affectsConfiguration(CONFIG_SECTION)) {
+      return;
+    }
+
+    const config = this.readConfig();
+    const previousEnabled = this.lastKnownEnabled;
+    this.lastKnownEnabled = config.enabled;
+
+    this.refreshStatusBar(config);
+
+    if (this.debouncedRunner.isSuppressed) {
+      return;
+    }
+
+    const action = shouldTriggerAutoApply({
+      event,
+      config,
+      previousEnabled,
+    });
+
+    if (action === 'none') {
+      return;
+    }
+
+    this.pendingAutoAction = action;
+    this.debouncedRunner.schedule();
+  }
+
+  /**
+   * 响应 vscode.window.onDidChangeActiveColorTheme：
+   * 当 theme.mode 为 auto、样式处于启用状态且已开启自动联动时，平滑同步更新主题适配样式。
+   */
+  public handleColorThemeChange(): void {
+    const config = this.readConfig();
+    if (
+      !config.enabled ||
+      config.theme.mode !== 'auto' ||
+      !config.autoApplyOnConfigChange
+    ) {
+      return;
+    }
+
+    this.pendingAutoAction = 'apply';
+    this.debouncedRunner.schedule();
+  }
+
+  private async executePendingAutoSync(): Promise<void> {
+    try {
+      if (this.pendingAutoAction === 'restore') {
+        await this.disableAndRestore({ updateEnabledSetting: false });
+      } else {
+        await this.applyCurrentStyle({ reasonLabel: '检测到配置或主题变更' });
+      }
+    } catch (error) {
+      await this.reportError(error, '自动同步');
+    }
+  }
+
+  private detectColorThemeKind(): 'dark' | 'light' {
+    const kind = vscode.window.activeColorTheme.kind;
+    return kind === vscode.ColorThemeKind.Light ||
+      kind === vscode.ColorThemeKind.HighContrastLight
+      ? 'light'
+      : 'dark';
+  }
+
+  private async handleReloadStrategy(
+    strategy: ReloadStrategy,
+    successSummary: string,
+  ): Promise<void> {
+    if (strategy === 'auto') {
+      await vscode.window.showInformationMessage(
+        `${successSummary}正在自动重新加载窗口以使更改生效…`,
+      );
+      await vscode.commands.executeCommand('workbench.action.reloadWindow');
+      return;
+    }
+
+    if (strategy === 'none') {
+      await vscode.window.showInformationMessage(
+        `${successSummary}请稍后手动重新加载窗口以使更改生效。`,
+      );
+      return;
+    }
+
+    const reloadBtn = '立即重载窗口';
+    const laterBtn = '稍后手动重载';
+    const choice = await vscode.window.showInformationMessage(
+      `${successSummary}需要重新加载窗口后生效。`,
+      reloadBtn,
+      laterBtn,
+    );
+    if (choice === reloadBtn) {
+      await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    }
+  }
+
+  public dispose(): void {
+    this.debouncedRunner.dispose();
+    this.statusBar.dispose();
+  }
+}

@@ -1,0 +1,163 @@
+/** 窗口重载策略 */
+export type ReloadStrategy = 'prompt' | 'auto' | 'none';
+
+/** 动效缓动曲线预设 */
+export type MotionEasing = 'smooth' | 'bouncy' | 'snappy' | 'linear';
+
+/** 标签页入场动画风格 */
+export type TabAnimationStyle = 'flip' | 'scale' | 'slide';
+
+/** 深浅色主题适配模式 */
+export type ThemeMode = 'auto' | 'dark' | 'light';
+
+/** 光标视觉风格 */
+export type CursorStyle = 'rainbow' | 'solid' | 'default';
+
+/** 按 UI 区域划分的模块开关集合 */
+export interface ModuleToggleConfig {
+  glassmorphism: boolean;
+  sidebar: boolean;
+  editor: boolean;
+  tabs: boolean;
+  commandPalette: boolean;
+  statusBar: boolean;
+  activityBar: boolean;
+  notifications: boolean;
+  menus: boolean;
+  scrollbar: boolean;
+  windowTransition: boolean;
+}
+
+/** 视觉参数配置 */
+export interface VisualConfig {
+  /** 毛玻璃模糊半径 (px) */
+  blur: number;
+  /** 浮层背景不透明度 (0-1) */
+  opacity: number;
+  /** 背景亮度 (%) */
+  brightness: number;
+  /** 背景饱和度 (%) */
+  saturate: number;
+  /** 浮层圆角半径 (px) */
+  borderRadius: number;
+  /** 列表行圆角半径 (px) */
+  listRowBorderRadius: number;
+}
+
+/** 动效参数配置 */
+export interface MotionConfig {
+  /** 动效总开关 */
+  enabled: boolean;
+  /** 动画时长倍率 */
+  durationScale: number;
+  /** 基础参考时长 (ms) */
+  baseDuration: number;
+  /** 缓动曲线预设 */
+  easing: MotionEasing;
+  /** 标签页打开动效风格 */
+  tabStyle: TabAnimationStyle;
+  /** 是否遵循 prefers-reduced-motion */
+  respectReducedMotion: boolean;
+}
+
+/** 主题适配配置 */
+export interface ThemeConfig {
+  mode: ThemeMode;
+}
+
+/** 光标样式配置 */
+export interface CursorConfig {
+  style: CursorStyle;
+  width: number;
+  glow: boolean;
+  color: string;
+}
+
+/** 字体与排版配置 */
+export interface TypographyConfig {
+  uiFontFamily: string;
+  hoverFontFamily: string;
+  keywordHighlightSelector: string;
+}
+
+/** 界面交互配置 */
+export interface UiConfig {
+  /** 是否在底部状态栏显示快捷控制按钮 */
+  showStatusBar: boolean;
+}
+
+/** 完整的扩展配置模型 */
+export interface TeririStyleConfig {
+  enabled: boolean;
+  reloadStrategy: ReloadStrategy;
+  workbenchHtmlPath: string;
+  autoApplyOnConfigChange: boolean;
+  ui: UiConfig;
+  modules: ModuleToggleConfig;
+  visual: VisualConfig;
+  motion: MotionConfig;
+  theme: ThemeConfig;
+  cursor: CursorConfig;
+  typography: TypographyConfig;
+  customCss: string;
+  customCssPath: string;
+}
+
+/** 注入状态诊断快照 */
+export interface InjectionStatusSnapshot {
+  /** 是否成功解析到 workbench.html */
+  resolved: boolean;
+  /** 目标路径（若解析成功） */
+  targetPath?: string;
+  /** 路径来源 */
+  source?: 'custom' | 'appRoot' | 'systemScan';
+  /** 目标文件是否已包含注入标记 */
+  isPatched: boolean;
+  /** 是否存在纯净备份文件 */
+  hasBackup: boolean;
+  /** 若解析或读取失败时的错误摘要 */
+  errorMessage?: string;
+}
+
+/** 抽象的配置读取接口，便于在 VS Code 与纯单元测试环境中复用 */
+export interface ConfigReader {
+  get<T>(section: string): T | undefined;
+}
+
+/** CSS 生成选项 */
+export interface GenerateCssOptions {
+  /** 扩展或仓库根目录，用于加载现有 Style/ 与 Animate/ 样式资产 */
+  assetsRoot?: string;
+  /** 当前 VS Code 主题深浅色提示（当 theme.mode 为 auto 时辅助参考） */
+  detectedColorTheme?: 'dark' | 'light';
+}
+
+/** CSS 生成结果 */
+export interface GeneratedCssResult {
+  /** 最终生成的完整 CSS 文本 */
+  css: string;
+  /** 已启用的模块名称列表 */
+  enabledModules: string[];
+  /** 生成过程中产生的非致命告警（如自定义 CSS 文件不存在） */
+  warnings: string[];
+}
+
+/** 样式注入操作结果 */
+export interface InjectionResult {
+  /** 操作类型：首次注入 / 幂等更新 / 已还原 / 未发现注入内容 */
+  action: 'injected' | 'updated' | 'restored' | 'noop';
+  /** 目标 workbench.html 路径 */
+  targetPath: string;
+  /** 备份文件路径 */
+  backupPath: string;
+  /** 本次是否新创建或刷新了备份 */
+  backupCreated: boolean;
+}
+
+/** 持久化状态文件内容 */
+export interface PersistedInjectionState {
+  /** 最近一次成功注入的 workbench.html 路径列表 */
+  injectedPaths: string[];
+  /** 最近一次更新的 ISO 时间戳 */
+  updatedAt: string;
+}
