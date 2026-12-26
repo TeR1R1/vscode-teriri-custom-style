@@ -182,6 +182,21 @@ export async function openControlPanel(service: StyleService): Promise<void> {
       detail: '设置毛玻璃色调与阴影的深浅色适配策略（自动 / 深色 / 浅色）',
       action: () => selectThemeModeFlow(service),
     },
+    {
+      label: '$(smiley) 切换侧边栏 Emoji 指示图标',
+      description: config.sidebar.showEmojiIndicator ? '已开启（🔍 / 👈）' : '已关闭（简洁对齐）',
+      detail: '控制在资源管理器选中或悬停文件项右侧是否显示经典 Emoji 指示图标',
+      action: () =>
+        service.updateSettingsBatch(
+          { 'sidebar.showEmojiIndicator': !config.sidebar.showEmojiIndicator },
+          {
+            applyAfter: true,
+            reasonLabel: !config.sidebar.showEmojiIndicator
+              ? '已开启侧边栏 Emoji 指示图标'
+              : '已关闭侧边栏 Emoji 指示图标',
+          },
+        ),
+    },
 
     {
       label: '维护与诊断',

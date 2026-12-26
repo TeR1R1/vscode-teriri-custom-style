@@ -115,6 +115,17 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
       'apply',
     );
 
+    const sidebarEmojiEvent = createMockEvent(['teririStyle.sidebar.showEmojiIndicator']);
+    assert.equal(hasStyleAffectingConfigChange(sidebarEmojiEvent), true);
+    assert.equal(
+      shouldTriggerAutoApply({
+        event: sidebarEmojiEvent,
+        config: { ...DEFAULT_CONFIG, enabled: true },
+        previousEnabled: true,
+      }),
+      'apply',
+    );
+
     const disableEvent = createMockEvent(['teririStyle.enabled']);
     assert.equal(
       shouldTriggerAutoApply({
@@ -150,7 +161,7 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     assert.equal(enabledVm.visible, true);
     assert.equal(enabledVm.state, 'enabled');
     assert.match(enabledVm.text, /已启用/);
-    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('11 / 11')));
+    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('10 / 11')));
     assert.ok(enabledVm.tooltipLines.some((line) => line.includes('已注入（workbench.esm.html）')));
 
     const pendingVm = buildStatusBarViewModel({

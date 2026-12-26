@@ -222,6 +222,12 @@ export function parseConfig(reader: ConfigReader): TeririStyleConfig {
         d.typography.keywordHighlightSelector,
       ),
     },
+    sidebar: {
+      showEmojiIndicator: readBoolean(
+        reader.get('sidebar.showEmojiIndicator'),
+        d.sidebar.showEmojiIndicator,
+      ),
+    },
     customCss:
       typeof reader.get('customCss') === 'string'
         ? (reader.get<string>('customCss') as string)

@@ -31,7 +31,9 @@ describe('预设方案与模块元数据（config/presets）', () => {
     const metaKeys = MODULE_METADATA.map((m) => m.key).sort();
     assert.deepEqual(metaKeys, configKeys);
     assert.equal(MODULE_METADATA.length, 11);
-    assert.equal(countEnabledModules(DEFAULT_CONFIG.modules), 11);
+    assert.equal(DEFAULT_CONFIG.modules.windowTransition, false);
+    assert.equal(DEFAULT_CONFIG.sidebar.showEmojiIndicator, false);
+    assert.equal(countEnabledModules(DEFAULT_CONFIG.modules), 10);
   });
 
   it('应用任意预设后应能被 detectMatchingPreset 精确识别，且生成的 CSS 合法非空', () => {
@@ -66,7 +68,7 @@ describe('预设方案与模块元数据（config/presets）', () => {
     assert.equal(detectMatchingPreset(customConfig), undefined);
   });
 
-  it('getResettableConfigKeys 应包含核心配置项与新增交互配置项', () => {
+  it('getResettableConfigKeys 应包含核心配置项与新增交互配置项，且显式排除 workbenchHtmlPath', () => {
     const keys = getResettableConfigKeys();
     assert.ok(keys.includes('enabled'));
     assert.ok(keys.includes('autoApplyOnConfigChange'));
@@ -74,5 +76,25 @@ describe('预设方案与模块元数据（config/presets）', () => {
     assert.ok(keys.includes('visual.blur'));
     assert.ok(keys.includes('motion.tabStyle'));
     assert.ok(keys.includes('modules.glassmorphism'));
+    assert.ok(keys.includes('sidebar.showEmojiIndicator'));
+    assert.ok(!keys.includes('workbenchHtmlPath'));
+  });
+
+  it('balanced 与 ultra-glass 预设应默认关闭 windowTransition，vivid-classic 应开启 windowTransition 与侧边栏 Emoji', () => {
+    const balanced = getPresetById('balanced');
+    const ultraGlass = getPresetById('ultra-glass');
+    const vividClassic = getPresetById('vivid-classic');
+    assert.ok(balanced && ultraGlass && vividClassic);
+
+    const balancedConfig = applyPresetToConfig(DEFAULT_CONFIG, balanced);
+    const ultraGlassConfig = applyPresetToConfig(DEFAULT_CONFIG, ultraGlass);
+    const vividConfig = applyPresetToConfig(DEFAULT_CONFIG, vividClassic);
+
+    assert.equal(balancedConfig.modules.windowTransition, false);
+    assert.equal(balancedConfig.sidebar.showEmojiIndicator, false);
+    assert.equal(ultraGlassConfig.modules.windowTransition, false);
+    assert.equal(ultraGlassConfig.sidebar.showEmojiIndicator, false);
+    assert.equal(vividConfig.modules.windowTransition, true);
+    assert.equal(vividConfig.sidebar.showEmojiIndicator, true);
   });
 });

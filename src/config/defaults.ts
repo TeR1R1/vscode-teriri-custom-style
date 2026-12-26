@@ -28,7 +28,7 @@ export const DEFAULT_CONFIG: TeririStyleConfig = {
     notifications: true,
     menus: true,
     scrollbar: true,
-    windowTransition: true,
+    windowTransition: false,
   },
   visual: {
     blur: 12,
@@ -59,6 +59,9 @@ export const DEFAULT_CONFIG: TeririStyleConfig = {
     uiFontFamily: '',
     hoverFontFamily: '"JetBrains Mono", "霞鹜文楷等宽", monospace',
     keywordHighlightSelector: 'span.mtk8',
+  },
+  sidebar: {
+    showEmojiIndicator: false,
   },
   customCss: '',
   customCssPath: '',

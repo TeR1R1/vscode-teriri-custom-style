@@ -18,6 +18,7 @@ export const STYLE_AFFECTING_CONFIG_KEYS: readonly string[] = [
   'theme',
   'cursor',
   'typography',
+  'sidebar',
   'customCss',
   'customCssPath',
 ];

@@ -79,7 +79,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'windowTransition',
     configKey: 'modules.windowTransition',
     label: '窗口平滑平移过渡',
-    description: '窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画',
+    description: '窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画（默认关闭，开启可能增加缩放重排开销）',
   },
 ] as const;
 
@@ -106,7 +106,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'balanced',
     name: '均衡默认',
     summary: '平衡毛玻璃质感与动效流畅度（推荐）',
-    detail: '模糊 12px · 不透明度 0.2 · 圆角 12px · 流畅缓动 1.0x · 全模块启用',
+    detail: '模糊 12px · 不透明度 0.2 · 圆角 12px · 流畅缓动 1.0x · 默认关闭分栏重排过渡',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -118,7 +118,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.notifications': true,
       'modules.menus': true,
       'modules.scrollbar': true,
-      'modules.windowTransition': true,
+      'modules.windowTransition': false,
       'visual.blur': 12,
       'visual.opacity': 0.2,
       'visual.brightness': 120,
@@ -133,6 +133,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'cursor.style': 'rainbow',
       'cursor.width': 3,
       'cursor.glow': true,
+      'sidebar.showEmojiIndicator': false,
     },
   },
   {
@@ -151,7 +152,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.notifications': true,
       'modules.menus': true,
       'modules.scrollbar': true,
-      'modules.windowTransition': true,
+      'modules.windowTransition': false,
       'visual.blur': 24,
       'visual.opacity': 0.12,
       'visual.brightness': 115,
@@ -166,6 +167,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'cursor.style': 'solid',
       'cursor.width': 3,
       'cursor.glow': true,
+      'sidebar.showEmojiIndicator': false,
     },
   },
   {
@@ -199,6 +201,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'cursor.style': 'default',
       'cursor.width': 2,
       'cursor.glow': false,
+      'sidebar.showEmojiIndicator': false,
     },
   },
   {
@@ -232,13 +235,14 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'cursor.style': 'default',
       'cursor.width': 2,
       'cursor.glow': false,
+      'sidebar.showEmojiIndicator': false,
     },
   },
   {
     id: 'vivid-classic',
     name: '炫彩经典',
     summary: '还原原始项目的彩虹流光光标、弹性非线性动效与完整视觉特性',
-    detail: '彩虹光标 4px + 光晕 · 弹性缓动 bouncy · 3D 翻转标签 · 高饱和毛玻璃',
+    detail: '彩虹光标 4px + 光晕 · 弹性缓动 bouncy · 3D 翻转标签 · 分栏过渡与经典 Emoji 指示',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -265,6 +269,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'cursor.style': 'rainbow',
       'cursor.width': 4,
       'cursor.glow': true,
+      'sidebar.showEmojiIndicator': true,
     },
   },
 ] as const;
@@ -327,6 +332,7 @@ export function flattenConfig(
     'typography.hoverFontFamily': config.typography.hoverFontFamily,
     'typography.keywordHighlightSelector':
       config.typography.keywordHighlightSelector,
+    'sidebar.showEmojiIndicator': config.sidebar.showEmojiIndicator,
     customCss: config.customCss,
     customCssPath: config.customCssPath,
   };
@@ -368,5 +374,7 @@ export function detectMatchingPreset(
  * 但包含所有样式、动效、主题、光标、排版与界面设置）。
  */
 export function getResettableConfigKeys(): string[] {
-  return Object.keys(flattenConfig(DEFAULT_CONFIG));
+  return Object.keys(flattenConfig(DEFAULT_CONFIG)).filter(
+    (key) => key !== 'workbenchHtmlPath',
+  );
 }
