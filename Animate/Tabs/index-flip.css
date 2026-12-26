@@ -1,6 +1,6 @@
-
 .tabs-container > .tab.moveLeft {
   transform-origin: left;
+  animation: tabMoveLeft 300ms;
   z-index: 2;
 }
 
@@ -23,32 +23,6 @@
   to {
     opacity: 1;
     transform: rotateX(0);
-  }
-}
-
-@keyframes openTab2 {
-  from {
-    z-index: 1;
-    opacity: 0;
-    transform: translateX(-50%);
-  }
-  to {
-    z-index: 1;
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes openTab3 {
-  from {
-    z-index: 1;
-    opacity: 0;
-    transform: translateX(-50%);
-  }
-  to {
-    z-index: 1;
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 

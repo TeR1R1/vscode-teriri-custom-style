@@ -201,9 +201,9 @@
           },
           "teririStyle.modules.windowTransition": {
             "type": "boolean",
-            "default": true,
+            "default": false,
             "order": 11,
-            "description": "启用窗口分割区域平滑平移过渡动画（如切换侧边栏、最大化或调整布局时的过渡效果，兼容原 Misc 模块）。"
+            "description": "启用窗口分割区域平滑平移过渡动画（如切换侧边栏、最大化或调整布局时的过渡效果，兼容原 Misc 模块）。默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销。"
           }
         }
       },
@@ -405,6 +405,12 @@
             "default": "span.mtk8",
             "order": 8,
             "description": "关键字高亮光效对应的 Token CSS 选择器（不同配色主题的类名可能不同，如 span.mtk4 或 span.mtk8）；留空可禁用关键字光效。"
+          },
+          "teririStyle.sidebar.showEmojiIndicator": {
+            "type": "boolean",
+            "default": false,
+            "order": 9,
+            "description": "是否在资源管理器选中或悬停文件项右侧显示经典 Emoji 指示图标（🔍 / 👈）。默认关闭以保持文件树简洁对齐，开启后恢复经典装饰。"
           }
         }
       },

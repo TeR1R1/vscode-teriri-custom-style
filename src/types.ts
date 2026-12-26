@@ -86,6 +86,12 @@ export interface UiConfig {
   showStatusBar: boolean;
 }
 
+/** 侧边栏个性化配置 */
+export interface SidebarConfig {
+  /** 是否在资源管理器选中/悬停文件项右侧显示经典 Emoji 指示图标 */
+  showEmojiIndicator: boolean;
+}
+
 /** 完整的扩展配置模型 */
 export interface TeririStyleConfig {
   enabled: boolean;
@@ -99,6 +105,7 @@ export interface TeririStyleConfig {
   theme: ThemeConfig;
   cursor: CursorConfig;
   typography: TypographyConfig;
+  sidebar: SidebarConfig;
   customCss: string;
   customCssPath: string;
 }

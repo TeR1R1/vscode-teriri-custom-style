@@ -74,7 +74,7 @@ export function loadLegacyTabAnimationAsset(
 }
 
 /**
- * 复用现有仓库中的 Animate/Active/index.css（列表聚焦与悬停缩放动画）。
+ * 复用现有仓库中的 Animate/Active/index.css（列表聚焦与悬停纯合成层动画）。
  */
 export function loadLegacyListActiveAnimationAsset(assetsRoot: string): string {
   const content = readAssetIfExists(assetsRoot, path.join('Animate', 'Active', 'index.css'));
@@ -82,8 +82,8 @@ export function loadLegacyListActiveAnimationAsset(assetsRoot: string): string {
     return '';
   }
   return content.replace(
-    /transition:\s*translateX 300ms,\s*scale 300ms,\s*width 200ms;/g,
-    'transition: transform var(--teriri-duration-base) var(--teriri-easing), scale var(--teriri-duration-base) var(--teriri-easing), width var(--teriri-duration-fast) var(--teriri-easing);',
+    /transition:\s*transform 300ms,\s*opacity 200ms;/g,
+    'transition: transform var(--teriri-duration-base) var(--teriri-easing), opacity var(--teriri-duration-fast) var(--teriri-easing);',
   );
 }
 

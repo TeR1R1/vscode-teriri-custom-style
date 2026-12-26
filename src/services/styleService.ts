@@ -346,20 +346,12 @@ export class StyleService implements vscode.Disposable {
 
   /**
    * 响应 vscode.window.onDidChangeActiveColorTheme：
-   * 当 theme.mode 为 auto、样式处于启用状态且已开启自动联动时，平滑同步更新主题适配样式。
+   * theme.mode 为 auto 时已通过 `.monaco-workbench.vs/.vs-dark/.hc-light/.hc-black` 纯 CSS 实时适配，
+   * 无需重写 workbench.html 或弹窗提示重载，仅刷新状态栏即可。
    */
   public handleColorThemeChange(): void {
     const config = this.readConfig();
-    if (
-      !config.enabled ||
-      config.theme.mode !== 'auto' ||
-      !config.autoApplyOnConfigChange
-    ) {
-      return;
-    }
-
-    this.pendingAutoAction = 'apply';
-    this.debouncedRunner.schedule();
+    this.refreshStatusBar(config);
   }
 
   private async executePendingAutoSync(): Promise<void> {
@@ -367,7 +359,7 @@ export class StyleService implements vscode.Disposable {
       if (this.pendingAutoAction === 'restore') {
         await this.disableAndRestore({ updateEnabledSetting: false });
       } else {
-        await this.applyCurrentStyle({ reasonLabel: '检测到配置或主题变更' });
+        await this.applyCurrentStyle({ reasonLabel: '检测到配置变更' });
       }
     } catch (error) {
       await this.reportError(error, '自动同步');

@@ -5,6 +5,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { createMapConfigReader, parseConfig } from '../src/config/parser';
 import { generateCss } from '../src/styles/generator';
+import {
+  sanitizeCssColor,
+  sanitizeCssSelector,
+  sanitizeFontFamily,
+} from '../src/styles/sanitizer';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
@@ -29,15 +34,16 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(result.css, /--teriri-duration-base:\s*300ms;/);
     assert.match(result.css, /\.monaco-workbench\.vs,/);
     assert.match(result.css, /\.monaco-workbench\.vs-dark,/);
-    // 复用 Animate/Tabs/index-flip.css 与 Animate/Scrolling 与 Animate/Misc
+    // 复用 Animate/Tabs/index-flip.css 与 Animate/Scrolling（windowTransition 默认关闭）
     assert.match(result.css, /@keyframes openTab1/);
     assert.match(result.css, /@keyframes scrollingAnimation4/);
-    assert.match(result.css, /transition-property:\s*top, left, width, height;/);
+    assert.doesNotMatch(result.css, /@keyframes scrollingAnimation1/);
+    assert.doesNotMatch(result.css, /transition-property:\s*top, left, width, height;/);
     // 减弱动态效果无障碍媒体查询
     assert.match(result.css, /@media \(prefers-reduced-motion: reduce\)/);
     assert.ok(result.enabledModules.includes('glassmorphism'));
     assert.ok(result.enabledModules.includes('tabs'));
-    assert.ok(result.enabledModules.includes('windowTransition'));
+    assert.ok(!result.enabledModules.includes('windowTransition'));
     assert.ok(result.enabledModules.includes('cursor'));
   });
 
@@ -131,5 +137,166 @@ describe('样式生成器（styles/generator）', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('CSS 插值配置清洗应过滤非法注入字符并回退安全默认值', () => {
+    assert.equal(sanitizeCssSelector('span.mtk4', 'span.mtk8'), 'span.mtk4');
+    assert.equal(sanitizeCssSelector('  ', 'span.mtk8'), '');
+    assert.equal(
+      sanitizeCssSelector('span.mtk8 { color: red; } </style><script>', 'span.mtk8'),
+      'span.mtk8',
+    );
+    assert.equal(
+      sanitizeFontFamily('"JetBrains Mono", monospace', '"Fira Code", monospace'),
+      '"JetBrains Mono", monospace',
+    );
+    assert.equal(
+      sanitizeFontFamily('Arial; } body { display: none; }', '"Fira Code", monospace'),
+      '"Fira Code", monospace',
+    );
+    assert.equal(sanitizeCssColor('#00e5ff', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('rgb(0, 229, 255)', '#00e5ff'), 'rgb(0, 229, 255)');
+    assert.equal(
+      sanitizeCssColor('red; } </style><script>alert(1)</script>', '#00e5ff'),
+      '#00e5ff',
+    );
+
+    const maliciousConfig = parseConfig(
+      createMapConfigReader({
+        'cursor.style': 'solid',
+        'cursor.color': 'red; } body { display: none; }',
+        'typography.uiFontFamily': 'sans-serif; } </style>',
+        'typography.hoverFontFamily': 'monospace; } .x { color: red',
+        'typography.keywordHighlightSelector': 'span.mtk8 { color: red; }',
+      }),
+    );
+    const result = generateCss(maliciousConfig, { assetsRoot: REPO_ROOT });
+    assert.doesNotMatch(result.css, /display:\s*none/);
+    assert.doesNotMatch(result.css, /<\/style/i);
+    assert.match(result.css, /background:\s*#00e5ff !important;/);
+    assert.match(result.css, /span\.mtk8 \{/);
+    assert.match(result.css, /"JetBrains Mono", "霞鹜文楷等宽", monospace/);
+  });
+
+  it('三套标签页动效应在原生 .tabs-container > .tab 上生效，且补全 .moveLeft 绑定并清理冗余关键帧', () => {
+    const cases: Array<{
+      style: 'flip' | 'scale' | 'slide';
+      expectedKeyframe: string;
+      unusedKeyframes: string[];
+    }> = [
+      { style: 'flip', expectedKeyframe: 'openTab1', unusedKeyframes: ['openTab2', 'openTab3'] },
+      { style: 'scale', expectedKeyframe: 'openTab2', unusedKeyframes: ['openTab1', 'openTab3'] },
+      { style: 'slide', expectedKeyframe: 'openTab3', unusedKeyframes: ['openTab1', 'openTab2'] },
+    ];
+
+    for (const item of cases) {
+      const config = parseConfig(
+        createMapConfigReader({ 'motion.tabStyle': item.style }),
+      );
+      const result = generateCss(config, { assetsRoot: REPO_ROOT });
+
+      // 原生标签页节点直接绑定对应入场动画
+      assert.match(
+        result.css,
+        new RegExp(
+          `\\.tabs-container > \\.tab \\{[\\s\\S]*?animation:\\s*${item.expectedKeyframe} var\\(--teriri-duration-base\\)`,
+        ),
+      );
+      // 保留旧类名兼容并补全 .moveLeft 的 tabMoveLeft 动画绑定
+      assert.match(
+        result.css,
+        /\.tabs-container > \.tab\.moveLeft \{[\s\S]*?animation:\s*tabMoveLeft var\(--teriri-duration-base\)/,
+      );
+      assert.match(result.css, new RegExp(`@keyframes ${item.expectedKeyframe}`));
+      for (const unused of item.unusedKeyframes) {
+        assert.doesNotMatch(result.css, new RegExp(`@keyframes ${unused}`));
+      }
+    }
+  });
+
+  it('悬停窗应具备横向防溢出约束，命令面板遮罩移除全屏 blur，列表移除 width 收缩', () => {
+    const config = parseConfig(
+      createMapConfigReader({
+        'modules.windowTransition': true,
+      }),
+    );
+    const result = generateCss(config, { assetsRoot: REPO_ROOT });
+
+    // 悬停窗横向溢出保护
+    assert.match(
+      result.css,
+      /\.monaco-hover:not\(\.hidden\) \{[\s\S]*?max-width:\s*min\(80vw, 720px\) !important;/,
+    );
+    assert.match(result.css, /overflow-wrap:\s*anywhere;/);
+
+    // 移除 210vw/210vh 与全屏 filter: blur
+    assert.doesNotMatch(result.css, /210vw/);
+    assert.doesNotMatch(result.css, /210vh/);
+    assert.doesNotMatch(
+      result.css,
+      /div\.quick-input-widget::after \{[^}]*filter:\s*blur/,
+    );
+
+    // 移除非合成层 width: 97%/98% 与非法 transition: translateX
+    assert.doesNotMatch(result.css, /width:\s*9[78]%/);
+    assert.doesNotMatch(result.css, /transition:\s*translateX/);
+    assert.match(result.css, /\.interactive-session \.monaco-list-row/);
+    assert.match(result.css, /\.extensions-list \.monaco-list-row/);
+
+    // 开启 windowTransition 时使用精简合并后的 :is(...) 且不含 :has(iframe)
+    assert.ok(result.enabledModules.includes('windowTransition'));
+    assert.match(result.css, /transition-property:\s*top, left, width, height;/);
+    assert.doesNotMatch(result.css, /:has\(iframe\)/);
+  });
+
+  it('多主题令牌应基于原生变量派生，浅色收敛亮度、高对比度使用 contrastBorder、关键字高亮无硬编码亮黄', () => {
+    const autoConfig = parseConfig(createMapConfigReader({ 'visual.brightness': 130 }));
+    const autoResult = generateCss(autoConfig, { assetsRoot: REPO_ROOT });
+
+    assert.match(autoResult.css, /color-mix\(in srgb, var\(--vscode-editorWidget-background,/);
+    assert.match(autoResult.css, /color-mix\(in srgb, var\(--vscode-menu-background,/);
+    assert.match(autoResult.css, /var\(--vscode-widget-border,/);
+    assert.match(autoResult.css, /var\(--vscode-editorLineNumber-activeForeground,/);
+    // 浅色主题亮度收敛至不超过 105%
+    assert.match(
+      autoResult.css,
+      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-brightness:\s*105%;/,
+    );
+    // 高对比度主题使用 --vscode-contrastBorder 与高不透明度
+    assert.match(
+      autoResult.css,
+      /\.monaco-workbench\.hc-black \{[\s\S]*?--teriri-border-color:\s*var\(--vscode-contrastBorder,/,
+    );
+    assert.match(
+      autoResult.css,
+      /\.monaco-workbench\.hc-light \{[\s\S]*?--teriri-border-color:\s*var\(--vscode-contrastBorder,/,
+    );
+    // 关键字高亮移除硬编码亮黄 #fede5d，改用 currentColor
+    assert.doesNotMatch(autoResult.css, /#fede5d/i);
+    assert.match(autoResult.css, /--font-color-1:\s*currentColor;/);
+    // 统一两档浮层变量
+    assert.match(autoResult.css, /--teriri-overlay-shadow-elevated:/);
+    assert.match(autoResult.css, /--teriri-overlay-shadow-subtle:/);
+
+    // 强制浅色模式下 :root 亮度同样收敛
+    const lightConfig = parseConfig(
+      createMapConfigReader({ 'theme.mode': 'light', 'visual.brightness': 140 }),
+    );
+    const lightResult = generateCss(lightConfig, { assetsRoot: REPO_ROOT });
+    assert.match(lightResult.css, /--teriri-brightness:\s*105%;/);
+  });
+
+  it('侧边栏 Emoji 指示图标应默认关闭，开启 sidebar.showEmojiIndicator 后恢复输出', () => {
+    const defaultConfig = parseConfig(createMapConfigReader({}));
+    const defaultResult = generateCss(defaultConfig, { assetsRoot: REPO_ROOT });
+    assert.doesNotMatch(defaultResult.css, /content:\s*"🔍"/);
+    assert.doesNotMatch(defaultResult.css, /content:\s*"👈"/);
+
+    const enabledConfig = parseConfig(
+      createMapConfigReader({ 'sidebar.showEmojiIndicator': true }),
+    );
+    const enabledResult = generateCss(enabledConfig, { assetsRoot: REPO_ROOT });
+    assert.match(enabledResult.css, /content:\s*"🔍"/);
+    assert.match(enabledResult.css, /content:\s*"👈"/);
   });
 });

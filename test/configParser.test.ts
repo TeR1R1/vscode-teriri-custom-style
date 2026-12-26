@@ -39,6 +39,7 @@ describe('配置解析器（config/parser）', () => {
         'typography.uiFontFamily': '"HarmonyOS Sans SC", sans-serif',
         'typography.hoverFontFamily': '"Fira Code", monospace',
         'typography.keywordHighlightSelector': 'span.mtk4',
+        'sidebar.showEmojiIndicator': true,
         customCss: '.my-class { color: red; }',
         customCssPath: '~/custom.css',
       }),
@@ -72,6 +73,7 @@ describe('配置解析器（config/parser）', () => {
     assert.equal(config.typography.uiFontFamily, '"HarmonyOS Sans SC", sans-serif');
     assert.equal(config.typography.hoverFontFamily, '"Fira Code", monospace');
     assert.equal(config.typography.keywordHighlightSelector, 'span.mtk4');
+    assert.equal(config.sidebar.showEmojiIndicator, true);
     assert.equal(config.customCss, '.my-class { color: red; }');
     assert.equal(config.customCssPath, '~/custom.css');
   });

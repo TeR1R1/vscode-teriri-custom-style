@@ -1,5 +1,5 @@
-import { TeririStyleConfig } from '../types';
-import { EASING_CURVES } from '../config/defaults';
+import { TabAnimationStyle, TeririStyleConfig } from '../types';
+import { DEFAULT_CONFIG, EASING_CURVES } from '../config/defaults';
 import {
   loadLegacyActiveStyleAsset,
   loadLegacyListActiveAnimationAsset,
@@ -7,6 +7,20 @@ import {
   loadLegacyTabAnimationAsset,
   loadLegacyWindowTransitionAsset,
 } from './legacyAssets';
+import {
+  sanitizeCssColor,
+  sanitizeCssSelector,
+  sanitizeFontFamily,
+} from './sanitizer';
+
+const NATIVE_TAB_ANIMATIONS: Record<
+  TabAnimationStyle,
+  { readonly keyframe: string; readonly origin: string }
+> = {
+  flip: { keyframe: 'openTab1', origin: 'center' },
+  scale: { keyframe: 'openTab2', origin: 'left' },
+  slide: { keyframe: 'openTab3', origin: 'left' },
+};
 
 /** 计算按倍率缩放后的毫秒值（保留整数毫秒） */
 export function scaleDuration(baseMs: number, scale: number): number {
@@ -31,22 +45,50 @@ export function buildCssVariables(
   const blurSoft = Math.max(0, Math.round(visual.blur * 0.7));
   const panelRadius = Math.min(28, Math.round(visual.borderRadius * 1.5));
 
-  const darkSurface = `rgba(40, 44, 52, ${visual.opacity})`;
-  const darkBorder = 'rgba(255, 255, 255, 0.16)';
+  const darkSurfacePercent = Math.round(visual.opacity * 100);
+  const darkSubmenuPercent = Math.round(
+    Math.min(0.96, Math.max(0.75, visual.opacity + 0.65)) * 100,
+  );
+  const darkSurface = `color-mix(in srgb, var(--vscode-editorWidget-background, #282c34) ${darkSurfacePercent}%, transparent)`;
+  const darkBorder =
+    'color-mix(in srgb, var(--vscode-widget-border, rgba(255, 255, 255, 0.28)) 65%, rgba(255, 255, 255, 0.16))';
   const darkShadow = 'rgba(18, 22, 28, 0.55)';
-  const darkSubmenuBg = `rgba(36, 27, 47, ${Math.min(0.96, Math.max(0.75, visual.opacity + 0.65))})`;
-  const darkOverlay = 'rgba(0, 0, 0, 0.12)';
-  const darkTextGlow = '#ffffff';
+  const darkSubmenuBg = `color-mix(in srgb, var(--vscode-menu-background, #241b2f) ${darkSubmenuPercent}%, transparent)`;
+  const darkOverlay = 'rgba(0, 0, 0, 0.28)';
+  const darkTextGlow = 'var(--vscode-editorLineNumber-activeForeground, #ffffff)';
 
-  const lightSurface = `rgba(248, 250, 252, ${Math.min(0.92, Math.max(visual.opacity, 0.45))})`;
-  const lightBorder = 'rgba(15, 23, 42, 0.14)';
+  const lightSurfacePercent = Math.round(
+    Math.min(0.92, Math.max(visual.opacity, 0.45)) * 100,
+  );
+  const lightSubmenuPercent = Math.round(
+    Math.min(0.96, Math.max(0.82, visual.opacity + 0.65)) * 100,
+  );
+  const lightSurface = `color-mix(in srgb, var(--vscode-editorWidget-background, #f8fafc) ${lightSurfacePercent}%, transparent)`;
+  const lightBorder =
+    'color-mix(in srgb, var(--vscode-widget-border, rgba(15, 23, 42, 0.22)) 70%, rgba(15, 23, 42, 0.14))';
   const lightShadow = 'rgba(15, 23, 42, 0.18)';
-  const lightSubmenuBg = `rgba(248, 250, 252, ${Math.min(0.96, Math.max(0.82, visual.opacity + 0.65))})`;
-  const lightOverlay = 'rgba(255, 255, 255, 0.25)';
-  const lightTextGlow = '#1e293b';
+  const lightSubmenuBg = `color-mix(in srgb, var(--vscode-menu-background, #f8fafc) ${lightSubmenuPercent}%, transparent)`;
+  const lightOverlay = 'rgba(15, 23, 42, 0.12)';
+  const lightTextGlow = 'var(--vscode-editorLineNumber-activeForeground, #1e293b)';
+  const lightBrightness = Math.min(visual.brightness, 105);
+
+  const hcBlackSurface =
+    'color-mix(in srgb, var(--vscode-editorWidget-background, #000000) 94%, transparent)';
+  const hcBlackSubmenuBg =
+    'color-mix(in srgb, var(--vscode-menu-background, #000000) 98%, transparent)';
+  const hcBlackBorder = 'var(--vscode-contrastBorder, #6fc3df)';
+
+  const hcLightSurface =
+    'color-mix(in srgb, var(--vscode-editorWidget-background, #ffffff) 95%, transparent)';
+  const hcLightSubmenuBg =
+    'color-mix(in srgb, var(--vscode-menu-background, #ffffff) 98%, transparent)';
+  const hcLightBorder = 'var(--vscode-contrastBorder, #0f4a85)';
 
   const useLightDefault =
     theme.mode === 'light' || (theme.mode === 'auto' && detectedColorTheme === 'light');
+  const effectiveDefaultBrightness = useLightDefault
+    ? lightBrightness
+    : visual.brightness;
 
   const lines: string[] = [
     '/* === 全局 CSS 变量（由 Teriri Custom Style 自动生成） === */',
@@ -55,7 +97,7 @@ export function buildCssVariables(
     `  --teriri-blur-soft: ${blurSoft}px;`,
     `  --teriri-blur-strong: ${blurStrong}px;`,
     `  --teriri-opacity: ${visual.opacity};`,
-    `  --teriri-brightness: ${visual.brightness}%;`,
+    `  --teriri-brightness: ${effectiveDefaultBrightness}%;`,
     `  --teriri-saturate: ${visual.saturate}%;`,
     `  --teriri-backdrop: blur(var(--teriri-blur)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));`,
     `  --teriri-backdrop-soft: blur(var(--teriri-blur-soft)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));`,
@@ -63,6 +105,10 @@ export function buildCssVariables(
     `  --teriri-radius: ${visual.borderRadius}px;`,
     `  --teriri-list-radius: ${visual.listRowBorderRadius}px;`,
     `  --teriri-panel-radius: ${panelRadius}px;`,
+    `  --teriri-overlay-radius: var(--teriri-radius);`,
+    `  --teriri-overlay-border: 1px solid var(--teriri-border-color);`,
+    `  --teriri-overlay-shadow-elevated: 0 8px 28px var(--teriri-shadow-color);`,
+    `  --teriri-overlay-shadow-subtle: 0 4px 16px var(--teriri-shadow-color);`,
     `  --teriri-duration-base: ${durationBase}ms;`,
     `  --teriri-duration-fast: ${durationFast}ms;`,
     `  --teriri-duration-quick: ${durationQuick}ms;`,
@@ -80,8 +126,9 @@ export function buildCssVariables(
   if (theme.mode === 'auto') {
     lines.push(
       '',
-      '/* 自动深浅色主题适配 */',
+      '/* 自动深浅色与高对比度主题适配 */',
       '.monaco-workbench.vs, .monaco-workbench.hc-light {',
+      `  --teriri-brightness: ${lightBrightness}%;`,
       `  --teriri-surface-bg: ${lightSurface};`,
       `  --teriri-border-color: ${lightBorder};`,
       `  --teriri-shadow-color: ${lightShadow};`,
@@ -90,12 +137,47 @@ export function buildCssVariables(
       `  --teriri-text-glow: ${lightTextGlow};`,
       '}',
       '.monaco-workbench.vs-dark, .monaco-workbench.hc-black {',
+      `  --teriri-brightness: ${visual.brightness}%;`,
       `  --teriri-surface-bg: ${darkSurface};`,
       `  --teriri-border-color: ${darkBorder};`,
       `  --teriri-shadow-color: ${darkShadow};`,
       `  --teriri-submenu-bg: ${darkSubmenuBg};`,
       `  --teriri-overlay-bg: ${darkOverlay};`,
       `  --teriri-text-glow: ${darkTextGlow};`,
+      '}',
+      '.monaco-workbench.hc-black {',
+      '  --teriri-brightness: 100%;',
+      `  --teriri-surface-bg: ${hcBlackSurface};`,
+      `  --teriri-submenu-bg: ${hcBlackSubmenuBg};`,
+      `  --teriri-border-color: ${hcBlackBorder};`,
+      '}',
+      '.monaco-workbench.hc-light {',
+      '  --teriri-brightness: 100%;',
+      `  --teriri-surface-bg: ${hcLightSurface};`,
+      `  --teriri-submenu-bg: ${hcLightSubmenuBg};`,
+      `  --teriri-border-color: ${hcLightBorder};`,
+      '}',
+    );
+  } else if (theme.mode === 'dark') {
+    lines.push(
+      '',
+      '/* 高对比度深色主题可读性保障 */',
+      '.monaco-workbench.hc-black {',
+      '  --teriri-brightness: 100%;',
+      `  --teriri-surface-bg: ${hcBlackSurface};`,
+      `  --teriri-submenu-bg: ${hcBlackSubmenuBg};`,
+      `  --teriri-border-color: ${hcBlackBorder};`,
+      '}',
+    );
+  } else if (theme.mode === 'light') {
+    lines.push(
+      '',
+      '/* 高对比度浅色主题可读性保障 */',
+      '.monaco-workbench.hc-light {',
+      '  --teriri-brightness: 100%;',
+      `  --teriri-surface-bg: ${hcLightSurface};`,
+      `  --teriri-submenu-bg: ${hcLightSubmenuBg};`,
+      `  --teriri-border-color: ${hcLightBorder};`,
       '}',
     );
   }
@@ -161,52 +243,66 @@ export function buildGlassmorphismModule(
 export function buildSidebarModule(config: TeririStyleConfig): string {
   const parts: string[] = [
     '/* === 模块：侧边栏与资源管理器 === */',
-    '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row.focused {',
-    '  scale: 1 !important;',
+    '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row.focused,',
+    '.interactive-session .monaco-list-row,',
+    '.extensions-list .monaco-list-row {',
     '  transform: none !important;',
-    '  width: 97%;',
     '}',
   ];
 
   if (config.motion.enabled) {
     parts.push(
       '.extensions-list > .monaco-list > .monaco-scrollable-element .monaco-list-row {',
-      '  transition: scale var(--teriri-duration-base) var(--teriri-easing), width var(--teriri-duration-fast) var(--teriri-easing);',
+      '  transition: transform var(--teriri-duration-base) var(--teriri-easing), opacity var(--teriri-duration-fast) var(--teriri-easing);',
       '}',
       '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-rows[style*="height"] {',
       '  transition: height var(--teriri-duration-quick) ease-out;',
       '}',
       '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row {',
       '  animation: teririFileTopIn var(--teriri-duration-fast) var(--teriri-easing);',
+      '  transition: transform var(--teriri-duration-quick) var(--teriri-easing), opacity var(--teriri-duration-quick) var(--teriri-easing);',
       '}',
       '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row[style*="top"] {',
-      '  transition: top var(--teriri-duration-fast) var(--teriri-easing), scale var(--teriri-duration-quick) ease;',
+      '  transition: top var(--teriri-duration-fast) var(--teriri-easing), transform var(--teriri-duration-quick) var(--teriri-easing), opacity var(--teriri-duration-quick) var(--teriri-easing);',
       '}',
       '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row.selected {',
-      '  scale: 1.02;',
-      '}',
-      '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row.selected span.monaco-icon-name-container::after {',
-      '  content: "🔍";',
-      '  margin-left: 1em;',
-      '  display: inline-block;',
-      '  animation: teririFileIndicatorIn var(--teriri-duration-base) var(--teriri-easing);',
-      '}',
-      '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row:hover span.monaco-icon-name-container::after {',
-      '  content: "👈";',
-      '  margin-left: 1em;',
-      '  display: inline-block;',
-      '  animation: teririFileIndicatorIn var(--teriri-duration-base) var(--teriri-easing);',
-      '}',
-      '@keyframes teririFileIndicatorIn {',
-      '  0% { opacity: 0; transform: translateX(50%); }',
-      '  40% { opacity: 1; transform: translateX(2%); }',
-      '  100% { transform: translateX(0%); }',
+      '  transform: translateX(2px);',
       '}',
       '@keyframes teririFileTopIn {',
       '  0% { opacity: 0; transform: translateY(-40%); }',
       '  40% { opacity: 1; transform: translateY(10%); }',
       '  100% { transform: translateY(0%); }',
       '}',
+    );
+  }
+
+  if (config.sidebar.showEmojiIndicator) {
+    parts.push(
+      '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row.selected span.monaco-icon-name-container::after {',
+      '  content: "🔍";',
+      '  margin-left: 1em;',
+      '  display: inline-block;',
+      ...(config.motion.enabled
+        ? ['  animation: teririFileIndicatorIn var(--teriri-duration-base) var(--teriri-easing);']
+        : []),
+      '}',
+      '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row:hover span.monaco-icon-name-container::after {',
+      '  content: "👈";',
+      '  margin-left: 1em;',
+      '  display: inline-block;',
+      ...(config.motion.enabled
+        ? ['  animation: teririFileIndicatorIn var(--teriri-duration-base) var(--teriri-easing);']
+        : []),
+      '}',
+      ...(config.motion.enabled
+        ? [
+            '@keyframes teririFileIndicatorIn {',
+            '  0% { opacity: 0; transform: translateX(50%); }',
+            '  40% { opacity: 1; transform: translateX(2%); }',
+            '  100% { transform: translateX(0%); }',
+            '}',
+          ]
+        : []),
     );
   }
 
@@ -231,13 +327,16 @@ export function buildEditorModule(config: TeririStyleConfig): string {
     '}',
   ];
 
-  const keywordSelector = config.typography.keywordHighlightSelector;
+  const keywordSelector = sanitizeCssSelector(
+    config.typography.keywordHighlightSelector,
+    DEFAULT_CONFIG.typography.keywordHighlightSelector,
+  );
   if (keywordSelector) {
     parts.push(
       `${keywordSelector} {`,
-      '  --font-color-0: #bbbbbb;',
-      '  --font-color-1: #fede5d;',
-      '  text-shadow: 0 0 4px var(--font-color-1);',
+      '  --font-color-0: currentColor;',
+      '  --font-color-1: currentColor;',
+      '  text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent);',
       ...(config.motion.enabled
         ? ['  animation: teririFadeLightIn var(--teriri-duration-slow) ease-in forwards;']
         : []),
@@ -274,16 +373,23 @@ export function buildEditorModule(config: TeririStyleConfig): string {
   return parts.join('\n');
 }
 
-/** 模块：标签页样式与动效（复用 Animate/Tabs/ 资产） */
+/** 模块：标签页样式与动效（复用 Animate/Tabs/ 资产并适配原生 VS Code 标签页节点） */
 export function buildTabsModule(
   config: TeririStyleConfig,
   assetsRoot: string,
 ): string {
+  const tabAnim = NATIVE_TAB_ANIMATIONS[config.motion.tabStyle];
   const parts: string[] = [
     '/* === 模块：标签页 === */',
     '.tabs-container > .tab {',
     '  border-top-left-radius: var(--teriri-list-radius);',
     '  border-top-right-radius: var(--teriri-list-radius);',
+    ...(config.motion.enabled
+      ? [
+          `  transform-origin: ${tabAnim.origin};`,
+          `  animation: ${tabAnim.keyframe} var(--teriri-duration-base) var(--teriri-easing);`,
+        ]
+      : []),
     '}',
     '.tabs-container > .tab.active {',
     '  border-bottom: 1px solid var(--tab-border-bottom-color);',
@@ -299,7 +405,7 @@ export function buildTabsModule(
       '  animation: teririFadeLightIn var(--teriri-duration-fast) forwards;',
       '}',
       '.tabs-container > .tab.active {',
-      '  animation: teririTabActive var(--teriri-duration-base) var(--teriri-easing) forwards;',
+      `  animation: ${tabAnim.keyframe} var(--teriri-duration-base) var(--teriri-easing), teririTabActive var(--teriri-duration-base) var(--teriri-easing) forwards;`,
       '}',
       '@keyframes teririTabActive {',
       '  0% {',
@@ -328,8 +434,12 @@ export function buildTabsModule(
 
 /** 模块：命令面板、代码提示框、悬停文档与查找替换弹窗 */
 export function buildCommandPaletteModule(config: TeririStyleConfig): string {
-  const hoverFontRule = config.typography.hoverFontFamily
-    ? `  font-family: ${config.typography.hoverFontFamily};`
+  const safeHoverFontFamily = sanitizeFontFamily(
+    config.typography.hoverFontFamily,
+    DEFAULT_CONFIG.typography.hoverFontFamily,
+  );
+  const hoverFontRule = safeHoverFontFamily
+    ? `  font-family: ${safeHoverFontFamily};`
     : '';
 
   const parts: string[] = [
@@ -339,9 +449,9 @@ export function buildCommandPaletteModule(config: TeririStyleConfig): string {
     '  background-color: var(--teriri-surface-bg) !important;',
     '  backdrop-filter: var(--teriri-backdrop);',
     '  top: 20vh !important;',
-    '  border-radius: var(--teriri-radius) !important;',
-    '  border: 1px solid var(--teriri-border-color);',
-    '  box-shadow: 0 8px 28px var(--teriri-shadow-color) !important;',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-elevated) !important;',
     '}',
     'div.quick-input-widget input[type="text"] {',
     '  border: none !important;',
@@ -349,40 +459,43 @@ export function buildCommandPaletteModule(config: TeririStyleConfig): string {
     'div.quick-input-widget::after {',
     '  content: "";',
     '  position: fixed;',
-    '  top: -100vh;',
-    '  left: -100vw;',
-    '  width: 210vw;',
-    '  height: 210vh;',
+    '  inset: 0;',
+    '  pointer-events: none;',
     '  z-index: -1;',
     '  background-color: var(--teriri-overlay-bg);',
-    '  filter: blur(var(--teriri-blur-strong));',
     '}',
     'div.monaco-editor .find-widget {',
     '  background-color: var(--teriri-surface-bg) !important;',
     '  backdrop-filter: var(--teriri-backdrop-strong);',
-    '  border-radius: var(--teriri-radius) !important;',
-    '  border: 1px solid var(--teriri-border-color);',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-elevated) !important;',
     '}',
     '.overflowingContentWidgets .editor-widget.suggest-widget,',
     '.overflowingOverlayWidgets .suggest-details {',
     '  padding: 0.2rem 0.4rem !important;',
-    '  border-radius: var(--teriri-radius) !important;',
-    '  box-shadow: 0 0 8px 1px var(--teriri-shadow-color) !important;',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-subtle) !important;',
     '  background-color: var(--teriri-surface-bg) !important;',
     '  backdrop-filter: var(--teriri-backdrop);',
     '}',
     '.monaco-hover:not(.hidden) {',
     '  padding: 1em 2em !important;',
     ...(hoverFontRule ? [hoverFontRule] : []),
-    '  border: 1px solid var(--teriri-border-color) !important;',
-    '  box-shadow: 0 0 8px 2px var(--teriri-shadow-color) !important;',
-    '  border-radius: var(--teriri-radius) !important;',
+    '  border: var(--teriri-overlay-border) !important;',
+    '  box-shadow: var(--teriri-overlay-shadow-subtle) !important;',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
     '  background-color: var(--teriri-surface-bg) !important;',
     '  backdrop-filter: var(--teriri-backdrop-soft);',
-    '  width: max-content !important;',
-    '  min-width: fit-content !important;',
+    '  width: fit-content !important;',
+    '  min-width: 0 !important;',
+    '  max-width: min(80vw, 720px) !important;',
     '  max-height: 500px !important;',
     '  overflow-y: auto !important;',
+    '  overflow-x: auto !important;',
+    '  overflow-wrap: anywhere;',
+    '  word-break: break-word;',
     '}',
   ];
 
@@ -486,9 +599,9 @@ export function buildNotificationsModule(config: TeririStyleConfig): string {
     '.notifications-toasts .notification-toast {',
     '  background-color: var(--teriri-surface-bg) !important;',
     '  backdrop-filter: var(--teriri-backdrop-strong);',
-    '  border-radius: var(--teriri-radius) !important;',
-    '  border: 1px solid var(--teriri-border-color);',
-    '  box-shadow: 0 4px 16px var(--teriri-shadow-color) !important;',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-elevated) !important;',
     '}',
     '.notifications-center.visible div {',
     '  background-color: transparent !important;',
@@ -512,20 +625,24 @@ export function buildMenusModule(config: TeririStyleConfig): string {
   const parts: string[] = [
     '/* === 模块：菜单与上下文浮层 === */',
     '.context-view.monaco-component {',
-    '  border-radius: var(--teriri-radius) !important;',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
     '  background-color: var(--teriri-surface-bg) !important;',
     '  backdrop-filter: var(--teriri-backdrop-soft);',
-    '  box-shadow: 0 0 8px 2px var(--teriri-shadow-color) !important;',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-subtle) !important;',
     '}',
     '.monaco-menu-container {',
     '  background-color: var(--teriri-surface-bg) !important;',
     '  backdrop-filter: var(--teriri-backdrop-strong);',
-    '  border-radius: var(--teriri-radius) !important;',
-    '  border: 1px solid var(--teriri-border-color);',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-elevated) !important;',
     '}',
     '.action-item .monaco-submenu {',
     '  background-color: var(--teriri-submenu-bg) !important;',
-    '  border-radius: var(--teriri-radius) !important;',
+    '  border-radius: var(--teriri-overlay-radius) !important;',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-subtle) !important;',
     '}',
   ];
 
@@ -628,9 +745,13 @@ export function buildCursorModule(config: TeririStyleConfig): string {
       '}',
     );
   } else if (cursor.style === 'solid') {
+    const safeCursorColor = sanitizeCssColor(
+      cursor.color,
+      DEFAULT_CONFIG.cursor.color,
+    );
     parts.push(
       'div.cursor {',
-      `  background: ${cursor.color} !important;`,
+      `  background: ${safeCursorColor} !important;`,
       '  border-radius: 2px;',
       '  overflow: visible !important;',
       '}',
@@ -661,15 +782,18 @@ export function buildCursorModule(config: TeririStyleConfig): string {
 
 /** 模块：全局界面字体自定义 */
 export function buildTypographyModule(config: TeririStyleConfig): string {
-  const { uiFontFamily } = config.typography;
-  if (!uiFontFamily) {
+  const safeUiFontFamily = sanitizeFontFamily(
+    config.typography.uiFontFamily,
+    DEFAULT_CONFIG.typography.uiFontFamily,
+  );
+  if (!safeUiFontFamily) {
     return '';
   }
 
   return [
     '/* === 模块：界面字体排版 === */',
     '.monaco-workbench {',
-    `  font-family: ${uiFontFamily};`,
+    `  font-family: ${safeUiFontFamily};`,
     '}',
   ].join('\n');
 }
