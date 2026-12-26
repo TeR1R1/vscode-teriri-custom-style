@@ -84,6 +84,11 @@
         "command": "teririStyle.openSettings",
         "title": "打开扩展设置",
         "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.previewCss",
+        "title": "预览当前生成的 CSS",
+        "category": "Teriri 样式"
       }
     ],
     "configuration": [

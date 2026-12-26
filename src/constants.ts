@@ -15,6 +15,7 @@ export const COMMAND_IDS = {
   reapply: 'teririStyle.reapply',
   resetConfig: 'teririStyle.resetConfig',
   openSettings: 'teririStyle.openSettings',
+  previewCss: 'teririStyle.previewCss',
 } as const;
 
 /** 配置变更自动应用防抖延迟（毫秒） */

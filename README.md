@@ -22,13 +22,15 @@
 - **零外部依赖，独立注入与安全还原**
   - 内置跨平台 `workbench.html`（兼容 `workbench.esm.html`）自动探测引擎，支持 Windows / macOS / Linux 下的 VS Code、VS Code Insiders、VSCodium、Cursor 与 Windsurf。
   - 首次注入及编辑器版本升级覆盖后自动创建纯净备份（`.teriri-backup`）；使用明确起止注释标记实现幂等更新与字节级干净移除，并在卸载扩展时自动执行还原清理。
-- **便捷交互体验**
-  - **快捷控制面板（QuickPick）**：一站式完成启用/禁用切换、预设切换、11 个模块多选开关、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格/主题模式快捷调节，以及路径与注入状态诊断。
+- **便捷交互体验与实时诊断**
+  - **快捷控制面板（QuickPick）**：一站式完成启用/禁用切换、预设切换、11 个模块多选开关、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格/主题模式/侧边栏 Emoji 指示快捷调节，以及路径诊断与 **CSS 实时预览**。
+  - **预览当前生成的 CSS**：无需修改 `workbench.html`，可随时在新标签页查看当前配置与主题状态生成的完整 CSS，方便排查自定义 CSS、模块开关与主题变量效果。
   - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `已禁用` / `待重载`），悬停提示已启用模块数、当前预设与注入状态，点击直接打开控制面板。
-  - **配置变更自动联动**：修改 `teririStyle.*` 设置后自动防抖（600ms）重新生成并注入样式，切换深浅色主题时在 `auto` 模式下自动同步适配色调。
-- **高度可定制与无障碍友好**
-  - 11 个 UI 区域模块可独立开关，所有视觉/动效参数通过 CSS 变量下发。
-  - 内置 3 套标签页入场动效（`flip` / `scale` / `slide`）、3 种光标风格（`rainbow` / `solid` / `default`），支持 `prefers-reduced-motion` 无障碍降级与内联/外部自定义 CSS 扩展。
+  - **配置变更自动联动**：修改 `teririStyle.*` 设置后自动防抖（600ms）重新生成并注入样式；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
+- **多主题语义适配、纯合成层性能与无障碍友好**
+  - **原生主题与高对比度支持**：基于 VS Code 原生语义令牌（`--vscode-editorWidget-background`、`--vscode-menu-background`、`--vscode-widget-border`、`--vscode-contrastBorder` 等）动态派生毛玻璃与边框色调，完整适配深色（`vs-dark`）、浅色（`vs`，亮度自动收敛至 `<= 105%`）及高对比度（`hc-black` / `hc-light`）主题；关键字光效采用 `currentColor` 避免浅色主题对比度失真。
+  - **纯合成层动画与低开销默认策略**：核心列表与交互动效优先使用纯合成层属性（`transform` / `opacity`），移除全屏模糊遮罩与非合成层宽度收缩；悬停提示窗内置横向防溢出约束（`max-width: min(80vw, 720px)` + `overflow-wrap: anywhere`）；`teririStyle.modules.windowTransition` 默认关闭以降低窗口缩放时的布局重排开销。
+  - **高度可定制与安全校验**：11 个 UI 区域模块可独立开关，内置 3 套标签页入场动效（`flip` / `scale` / `slide`）、3 种光标风格（`rainbow` / `solid` / `default`），支持 `prefers-reduced-motion` 无障碍降级、CSS 插值安全清洗以及内联/外部自定义 CSS 扩展。
 
 ---
 
@@ -116,9 +118,9 @@
    - 一键启用/禁用或重新应用样式；
    - 在 5 套内置预设方案间快速切换；
    - 打开多选面板勾选/取消 11 个样式模块；
-   - 快速微调模糊度、不透明度、圆角、动效倍率、标签页风格、光标风格与主题模式；
-   - 查看当前探测到的 `workbench.html` 路径、注入状态与备份状态。
-3. **修改设置自动生效**：默认开启 `teririStyle.autoApplyOnConfigChange`，在 VS Code 设置页面调整任意样式参数后，扩展会自动防抖（600ms）重新生成并注入，再按 `reloadStrategy` 提示重载窗口。
+   - 快速微调模糊度、不透明度、圆角、动效倍率、标签页风格、光标风格、主题模式与侧边栏 Emoji 指示图标；
+   - 查看当前探测到的 `workbench.html` 路径、注入状态与备份状态，或一键**预览当前生成的 CSS**。
+3. **修改设置自动生效**：默认开启 `teririStyle.autoApplyOnConfigChange`，在 VS Code 设置页面调整任意样式参数后，扩展会自动防抖（600ms）重新生成并注入，再按 `reloadStrategy` 提示重载窗口；切换深浅色或高对比度主题时，`auto` 模式会自动通过纯 CSS 实时生效，无需重载。
 
 > **关于 VS Code“安装似乎已损坏”提示**：由于样式注入修改了 `workbench.html`，VS Code 首次重载后可能会在右下角弹出“您的 Code 安装似乎已损坏”提示，点击该提示的齿轮图标选择“不再显示”即可（本扩展不会修改任何核心业务逻辑，并保留完整纯净备份）。
 
@@ -130,11 +132,11 @@
 
 | 预设名称 | 适用场景 | 核心参数特点 |
 | --- | --- | --- |
-| **均衡默认** | 绝大多数日常开发场景（推荐） | 模糊 `12px`、不透明度 `0.2`、圆角 `12px`、流畅缓动 `1.0x`、全模块启用、彩虹光标 |
-| **极致毛玻璃** | 追求通透磨砂玻璃视觉层次 | 模糊 `24px`、不透明度 `0.12`、饱和度 `150%`、圆角 `18px`、缩放标签页动效、单色发光光标 |
+| **均衡默认** | 绝大多数日常开发场景（推荐） | 模糊 `12px`、不透明度 `0.2`、圆角 `12px`、流畅缓动 `1.0x`、启用 10 个核心模块（默认关闭分栏重排过渡与侧边栏 Emoji 指示）、彩虹光标 |
+| **极致毛玻璃** | 追求通透磨砂玻璃视觉层次 | 模糊 `24px`、不透明度 `0.12`、饱和度 `150%`、圆角 `18px`、缩放标签页动效、单色发光光标（关闭分栏重排过渡与侧边栏 Emoji 指示） |
 | **轻量极速** | 低配设备或追求极速响应的高频开发 | 模糊 `6px`、不透明度 `0.45`、利落缓动 `0.55x`、关闭窗口/滚动/侧边栏/标签页重动效、原生光标 |
 | **静态无动效** | 仅需毛玻璃与排版美化、不希望任何动画 | `motion.enabled = false`、模糊 `12px`、不透明度 `0.25`、圆角 `12px`、原生光标 |
-| **炫彩经典** | 完整还原原始项目的炫彩与弹性非线性风格 | 彩虹光标 `4px` + 光晕、弹性缓动 `bouncy`、3D 翻转标签页、高饱和毛玻璃（`14px` / `140%`） |
+| **炫彩经典** | 完整还原原始项目的炫彩与弹性非线性风格 | 彩虹光标 `4px` + 光晕、弹性缓动 `bouncy`、3D 翻转标签页、高饱和毛玻璃（`14px` / `140%`）、启用分栏过渡与经典侧边栏 Emoji 指示 |
 
 ---
 
@@ -153,6 +155,7 @@
 | `teririStyle.reapply` | `Teriri 样式: 重新应用样式` | 按当前配置重新生成并幂等更新注入（编辑器升级后推荐执行） |
 | `teririStyle.resetConfig` | `Teriri 样式: 恢复默认配置` | 二次确认后重置全部扩展配置为默认值并重新应用 |
 | `teririStyle.openSettings` | `Teriri 样式: 打开扩展设置` | 直接跳转到本扩展的 VS Code 设置面板 |
+| `teririStyle.previewCss` | `Teriri 样式: 预览当前生成的 CSS` | 基于当前生效配置与主题状态在新标签页预览完整 CSS（不修改 `workbench.html`，便于排查自定义 CSS 与模块效果） |
 
 ---
 
@@ -184,7 +187,7 @@
 | `teririStyle.modules.notifications` | `boolean` | `true` | 通知中心与弹出通知毛玻璃背景、圆角及入场动效 |
 | `teririStyle.modules.menus` | `boolean` | `true` | 右键菜单、上下文下拉菜单与悬停提示气泡毛玻璃及入场动效 |
 | `teririStyle.modules.scrollbar` | `boolean` | `true` | 滚动条圆角外观、列表侧滑入场与聚焦放大过渡动效 |
-| `teririStyle.modules.windowTransition` | `boolean` | `true` | 窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画 |
+| `teririStyle.modules.windowTransition` | `boolean` | `false` | 窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画（默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销） |
 
 ### 3. 视觉参数
 
@@ -212,7 +215,7 @@
 
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `teririStyle.theme.mode` | `'auto' \| 'dark' \| 'light'` | `'auto'` | 毛玻璃与阴影的深浅色适配策略（`auto` 会随当前 VS Code 主题自动切换） |
+| `teririStyle.theme.mode` | `'auto' \| 'dark' \| 'light'` | `'auto'` | 毛玻璃与阴影的深浅色及高对比度适配策略（`auto` 通过纯 CSS 随当前 VS Code 主题实时切换，无需重载窗口） |
 | `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'rainbow'` | 光标风格：彩虹流光 / 自定义单色发光 / 原生光标 |
 | `teririStyle.cursor.width` | `number` | `3` | 自定义光标宽度（`1–8` px，`default` 模式下不生效） |
 | `teririStyle.cursor.glow` | `boolean` | `true` | 是否启用光标柔和发光光晕（`default` 模式下不生效） |
@@ -220,6 +223,7 @@
 | `teririStyle.typography.uiFontFamily` | `string` | `""` | 自定义 VS Code 主界面字体族；留空保持系统默认 |
 | `teririStyle.typography.hoverFontFamily` | `string` | `"\"JetBrains Mono\", \"霞鹜文楷等宽\", monospace"` | 代码悬停提示框字体族；留空继承编辑器默认 |
 | `teririStyle.typography.keywordHighlightSelector` | `string` | `'span.mtk8'` | 关键字高亮光效 Token 选择器；留空可禁用关键字光效 |
+| `teririStyle.sidebar.showEmojiIndicator` | `boolean` | `false` | 是否在资源管理器选中或悬停文件项右侧显示经典 Emoji 指示图标（🔍 / 👈）；默认关闭以保持文件树简洁对齐 |
 
 ### 6. 自定义扩展 CSS
 
@@ -294,6 +298,10 @@ npm test
 npm run package
 ```
 
+### 持续集成（CI）与精简打包说明
+- **GitHub Actions CI（`.github/workflows/ci.yml`）**：每次推送到 `main` 分支或提交 Pull Request 时，自动执行 `npm ci`、`npm run typecheck`、`npm run build`、`npm test` 与 `npm run package`，确保类型检查、构建、单元测试与 VSIX 打包全流程通过。
+- **VSIX 打包体积精简（`.vscodeignore`）**：打包时自动排除源码、测试、预览 GIF 以及运行时不再引用的旧单体文件（`Style/teriri-style.css` 与 `Animate/teriri-animate.css`），仅保留运行时按需加载的模块化资产（`Style/Active/index.css`、`Animate/Tabs/*.css`、`Animate/Active/index.css`、`Animate/Scrolling/index.css`、`Animate/Misc/index.css`）。
+
 ### 调试扩展
 在 VS Code 中打开本仓库后按 `F5`（已配置 `.vscode/launch.json` 与 `.vscode/tasks.json`），将自动构建并启动 Extension Development Host 窗口进行交互调试。
 
@@ -315,4 +323,4 @@ npm run package
 
 ## 许可协议
 
-本项目基于 [ISC License](./LICENSE) 开源。原有 `Style/` 与 `Animate/` 目录文件均完整保留并被扩展运行时按模块复用。
+本项目基于 [ISC License](./LICENSE) 开源。原有模块化样式与动效资产（`Style/Active/`、`Animate/Active/`、`Animate/Misc/`、`Animate/Scrolling/`、`Animate/Tabs/`）均完整保留并被扩展运行时按需复用。

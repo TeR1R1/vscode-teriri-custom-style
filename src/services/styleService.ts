@@ -15,7 +15,7 @@ import {
 } from '../injector/fileInjector';
 import { isHtmlPatched } from '../injector/htmlPatcher';
 import { resolveWorkbenchHtmlPath } from '../injector/pathResolver';
-import { generateCss } from '../styles/generator';
+import { buildPreviewCssDocument, generateCss } from '../styles/generator';
 import {
   InjectionStatusSnapshot,
   ReloadStrategy,
@@ -113,6 +113,27 @@ export class StyleService implements vscode.Disposable {
       'workbench.action.openSettings',
       `@ext:${this.context.extension.id}`,
     );
+  }
+
+  /**
+   * 基于当前生效配置与主题状态生成完整 CSS 并在新标签页预览（不修改 workbench.html）。
+   */
+  public async previewGeneratedCss(): Promise<void> {
+    const config = this.readConfig();
+    const preview = buildPreviewCssDocument(config, {
+      assetsRoot: this.context.extensionPath,
+      detectedColorTheme: this.detectColorThemeKind(),
+    });
+
+    for (const warning of preview.warnings) {
+      void vscode.window.showWarningMessage(`Teriri 样式提示：${warning}`);
+    }
+
+    const doc = await vscode.workspace.openTextDocument({
+      language: 'css',
+      content: preview.content,
+    });
+    await vscode.window.showTextDocument(doc, { preview: true });
   }
 
   /** 统一错误提示（含跨平台权限修复指引） */

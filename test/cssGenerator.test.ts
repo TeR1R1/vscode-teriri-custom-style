@@ -3,8 +3,9 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { COMMAND_IDS } from '../src/constants';
 import { createMapConfigReader, parseConfig } from '../src/config/parser';
-import { generateCss } from '../src/styles/generator';
+import { buildPreviewCssDocument, generateCss } from '../src/styles/generator';
 import {
   sanitizeCssColor,
   sanitizeCssSelector,
@@ -298,5 +299,71 @@ describe('样式生成器（styles/generator）', () => {
     const enabledResult = generateCss(enabledConfig, { assetsRoot: REPO_ROOT });
     assert.match(enabledResult.css, /content:\s*"🔍"/);
     assert.match(enabledResult.css, /content:\s*"👈"/);
+  });
+
+  it('buildPreviewCssDocument 应生成含诊断元信息与完整 CSS 的预览内容，并正确处理禁用状态与告警', () => {
+    const enabledConfig = parseConfig(
+      createMapConfigReader({
+        customCss: '.preview-check { outline: 1px solid cyan; }',
+      }),
+    );
+    const preview = buildPreviewCssDocument(enabledConfig, {
+      assetsRoot: REPO_ROOT,
+      detectedColorTheme: 'light',
+    });
+
+    assert.match(preview.content, /仅预览，未修改 workbench\.html/);
+    assert.match(preview.content, /全局开关：已启用/);
+    assert.match(preview.content, /主题适配：auto（当前探测：light）/);
+    assert.match(preview.content, /已启用模块（\d+）：.*glassmorphism/);
+    assert.match(preview.content, /告警提示：无/);
+    assert.match(preview.content, /\.preview-check \{ outline: 1px solid cyan; \}/);
+    assert.equal(preview.warnings.length, 0);
+
+    const disabledConfig = parseConfig(createMapConfigReader({ enabled: false }));
+    const disabledPreview = buildPreviewCssDocument(disabledConfig, {
+      assetsRoot: REPO_ROOT,
+      detectedColorTheme: 'dark',
+    });
+    assert.match(disabledPreview.content, /全局开关：已禁用/);
+    assert.match(disabledPreview.content, /已启用模块（0）：无/);
+    assert.match(
+      disabledPreview.content,
+      /当前全局总开关 teririStyle\.enabled 为关闭状态/,
+    );
+    assert.equal(disabledPreview.css, '');
+
+    const missingFileConfig = parseConfig(
+      createMapConfigReader({
+        customCssPath: path.join(os.tmpdir(), 'teriri-preview-missing-file.css'),
+      }),
+    );
+    const warningPreview = buildPreviewCssDocument(missingFileConfig, {
+      assetsRoot: REPO_ROOT,
+      detectedColorTheme: 'dark',
+    });
+    assert.equal(warningPreview.warnings.length, 1);
+    assert.match(warningPreview.content, /告警提示（1）：/);
+    assert.match(warningPreview.content, /未能读取外部自定义 CSS 文件/);
+  });
+
+  it('package.json 命令注册应与 COMMAND_IDS 保持一致且包含 teririStyle.previewCss', () => {
+    const pkgRaw = fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8');
+    const pkg = JSON.parse(pkgRaw) as {
+      contributes: {
+        commands: Array<{ command: string; title: string; category?: string }>;
+      };
+    };
+
+    const pkgCommandIds = pkg.contributes.commands.map((item) => item.command).sort();
+    const codeCommandIds = Object.values(COMMAND_IDS).sort();
+    assert.deepEqual(pkgCommandIds, codeCommandIds);
+
+    const previewCmd = pkg.contributes.commands.find(
+      (item) => item.command === COMMAND_IDS.previewCss,
+    );
+    assert.ok(previewCmd, '应注册 teririStyle.previewCss 命令');
+    assert.equal(previewCmd.category, 'Teriri 样式');
+    assert.equal(previewCmd.title, '预览当前生成的 CSS');
   });
 });
