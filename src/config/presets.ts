@@ -1,0 +1,372 @@
+import {
+  ModuleToggleConfig,
+  TeririStyleConfig,
+} from '../types';
+import { DEFAULT_CONFIG } from './defaults';
+import { createMapConfigReader, parseConfig } from './parser';
+
+/** 样式模块元数据定义 */
+export interface ModuleMetadataItem {
+  readonly key: keyof ModuleToggleConfig;
+  readonly configKey: `modules.${keyof ModuleToggleConfig}`;
+  readonly label: string;
+  readonly description: string;
+}
+
+/** 11 个可独立控制的样式模块元数据 */
+export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
+  {
+    key: 'glassmorphism',
+    configKey: 'modules.glassmorphism',
+    label: '毛玻璃与背景透明',
+    description: '窗口透明容器、底色统一、面板顶部圆角与基础列表行圆角',
+  },
+  {
+    key: 'sidebar',
+    configKey: 'modules.sidebar',
+    label: '侧边栏与资源管理器',
+    description: '文件列表入场动画、展开高度平滑过渡、选中/悬停状态图标与扩展列表过渡',
+  },
+  {
+    key: 'editor',
+    configKey: 'modules.editor',
+    label: '编辑器区域',
+    description: '当前行号放大高亮、顶部粘性导航毛玻璃、面包屑动画、提示灯泡与关键字光效',
+  },
+  {
+    key: 'tabs',
+    configKey: 'modules.tabs',
+    label: '标签页动效',
+    description: '新建、移动、激活与悬停标签页动画（支持 flip / scale / slide 三种风格）',
+  },
+  {
+    key: 'commandPalette',
+    configKey: 'modules.commandPalette',
+    label: '命令面板与浮层弹窗',
+    description: 'Quick Input 命令框、顶部命令中心、查找替换、代码补全与悬停文档窗口',
+  },
+  {
+    key: 'statusBar',
+    configKey: 'modules.statusBar',
+    label: '底部状态栏',
+    description: '底部状态栏圆角、微透明玻璃质感与状态项交互过渡',
+  },
+  {
+    key: 'activityBar',
+    configKey: 'modules.activityBar',
+    label: '左侧活动栏',
+    description: '活动栏图标过渡、微透明背景与选中高亮动效',
+  },
+  {
+    key: 'notifications',
+    configKey: 'modules.notifications',
+    label: '通知中心与弹窗',
+    description: '通知中心与弹出通知的毛玻璃背景、圆角外观及入场动效',
+  },
+  {
+    key: 'menus',
+    configKey: 'modules.menus',
+    label: '右键菜单与悬停气泡',
+    description: '右键菜单、上下文下拉菜单与悬停提示气泡的毛玻璃与入场动效',
+  },
+  {
+    key: 'scrollbar',
+    configKey: 'modules.scrollbar',
+    label: '滚动条与列表动效',
+    description: '圆角滚动条外观，以及列表渲染侧滑入场与聚焦放大过渡动效',
+  },
+  {
+    key: 'windowTransition',
+    configKey: 'modules.windowTransition',
+    label: '窗口平滑平移过渡',
+    description: '窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画',
+  },
+] as const;
+
+/** 内置样式预设定义 */
+export interface StylePreset {
+  readonly id: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly detail: string;
+  /** 相对于 teririStyle 命名空间的扁平配置键值映射 */
+  readonly values: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * 5 套内置实用中文预设方案：
+ * - 均衡默认：平衡毛玻璃质感与动效流畅度
+ * - 极致毛玻璃：更高模糊度、更低不透明度与更大圆角
+ * - 轻量极速：关闭非核心重动效、缩短动画时长、适合低配设备
+ * - 静态无动效：仅保留毛玻璃、圆角与排版美化，完全关闭动画
+ * - 炫彩经典：保留原始项目的彩虹光标、弹性动效与完整视觉特性
+ */
+export const STYLE_PRESETS: readonly StylePreset[] = [
+  {
+    id: 'balanced',
+    name: '均衡默认',
+    summary: '平衡毛玻璃质感与动效流畅度（推荐）',
+    detail: '模糊 12px · 不透明度 0.2 · 圆角 12px · 流畅缓动 1.0x · 全模块启用',
+    values: {
+      'modules.glassmorphism': true,
+      'modules.sidebar': true,
+      'modules.editor': true,
+      'modules.tabs': true,
+      'modules.commandPalette': true,
+      'modules.statusBar': true,
+      'modules.activityBar': true,
+      'modules.notifications': true,
+      'modules.menus': true,
+      'modules.scrollbar': true,
+      'modules.windowTransition': true,
+      'visual.blur': 12,
+      'visual.opacity': 0.2,
+      'visual.brightness': 120,
+      'visual.saturate': 120,
+      'visual.borderRadius': 12,
+      'visual.listRowBorderRadius': 4,
+      'motion.enabled': true,
+      'motion.durationScale': 1,
+      'motion.baseDuration': 300,
+      'motion.easing': 'smooth',
+      'motion.tabStyle': 'flip',
+      'cursor.style': 'rainbow',
+      'cursor.width': 3,
+      'cursor.glow': true,
+    },
+  },
+  {
+    id: 'ultra-glass',
+    name: '极致毛玻璃',
+    summary: '更高模糊度、更低不透明度与更大圆角，通透感更强',
+    detail: '模糊 24px · 不透明度 0.12 · 饱和度 150% · 圆角 18px · 流畅缓动',
+    values: {
+      'modules.glassmorphism': true,
+      'modules.sidebar': true,
+      'modules.editor': true,
+      'modules.tabs': true,
+      'modules.commandPalette': true,
+      'modules.statusBar': true,
+      'modules.activityBar': true,
+      'modules.notifications': true,
+      'modules.menus': true,
+      'modules.scrollbar': true,
+      'modules.windowTransition': true,
+      'visual.blur': 24,
+      'visual.opacity': 0.12,
+      'visual.brightness': 115,
+      'visual.saturate': 150,
+      'visual.borderRadius': 18,
+      'visual.listRowBorderRadius': 8,
+      'motion.enabled': true,
+      'motion.durationScale': 1,
+      'motion.baseDuration': 320,
+      'motion.easing': 'smooth',
+      'motion.tabStyle': 'scale',
+      'cursor.style': 'solid',
+      'cursor.width': 3,
+      'cursor.glow': true,
+    },
+  },
+  {
+    id: 'lightweight',
+    name: '轻量极速',
+    summary: '关闭非核心重动效、缩短动画时长，适合低配设备与高频开发',
+    detail: '模糊 6px · 不透明度 0.45 · 利落缓动 0.55x · 关闭窗口/滚动/标签重动效',
+    values: {
+      'modules.glassmorphism': true,
+      'modules.sidebar': false,
+      'modules.editor': true,
+      'modules.tabs': false,
+      'modules.commandPalette': true,
+      'modules.statusBar': true,
+      'modules.activityBar': true,
+      'modules.notifications': true,
+      'modules.menus': true,
+      'modules.scrollbar': false,
+      'modules.windowTransition': false,
+      'visual.blur': 6,
+      'visual.opacity': 0.45,
+      'visual.brightness': 105,
+      'visual.saturate': 110,
+      'visual.borderRadius': 8,
+      'visual.listRowBorderRadius': 4,
+      'motion.enabled': true,
+      'motion.durationScale': 0.55,
+      'motion.baseDuration': 180,
+      'motion.easing': 'snappy',
+      'motion.tabStyle': 'slide',
+      'cursor.style': 'default',
+      'cursor.width': 2,
+      'cursor.glow': false,
+    },
+  },
+  {
+    id: 'static',
+    name: '静态无动效',
+    summary: '仅保留毛玻璃、圆角与排版美化，完全关闭所有过渡与关键帧动画',
+    detail: '动效已关闭 · 模糊 12px · 不透明度 0.25 · 圆角 12px · 保留原生光标',
+    values: {
+      'modules.glassmorphism': true,
+      'modules.sidebar': true,
+      'modules.editor': true,
+      'modules.tabs': false,
+      'modules.commandPalette': true,
+      'modules.statusBar': true,
+      'modules.activityBar': true,
+      'modules.notifications': true,
+      'modules.menus': true,
+      'modules.scrollbar': false,
+      'modules.windowTransition': false,
+      'visual.blur': 12,
+      'visual.opacity': 0.25,
+      'visual.brightness': 115,
+      'visual.saturate': 120,
+      'visual.borderRadius': 12,
+      'visual.listRowBorderRadius': 4,
+      'motion.enabled': false,
+      'motion.durationScale': 1,
+      'motion.baseDuration': 300,
+      'motion.easing': 'linear',
+      'motion.tabStyle': 'slide',
+      'cursor.style': 'default',
+      'cursor.width': 2,
+      'cursor.glow': false,
+    },
+  },
+  {
+    id: 'vivid-classic',
+    name: '炫彩经典',
+    summary: '还原原始项目的彩虹流光光标、弹性非线性动效与完整视觉特性',
+    detail: '彩虹光标 4px + 光晕 · 弹性缓动 bouncy · 3D 翻转标签 · 高饱和毛玻璃',
+    values: {
+      'modules.glassmorphism': true,
+      'modules.sidebar': true,
+      'modules.editor': true,
+      'modules.tabs': true,
+      'modules.commandPalette': true,
+      'modules.statusBar': true,
+      'modules.activityBar': true,
+      'modules.notifications': true,
+      'modules.menus': true,
+      'modules.scrollbar': true,
+      'modules.windowTransition': true,
+      'visual.blur': 14,
+      'visual.opacity': 0.18,
+      'visual.brightness': 125,
+      'visual.saturate': 140,
+      'visual.borderRadius': 14,
+      'visual.listRowBorderRadius': 6,
+      'motion.enabled': true,
+      'motion.durationScale': 1.05,
+      'motion.baseDuration': 320,
+      'motion.easing': 'bouncy',
+      'motion.tabStyle': 'flip',
+      'cursor.style': 'rainbow',
+      'cursor.width': 4,
+      'cursor.glow': true,
+    },
+  },
+] as const;
+
+/** 根据 ID 查找内置预设 */
+export function getPresetById(id: string): StylePreset | undefined {
+  return STYLE_PRESETS.find((preset) => preset.id === id);
+}
+
+/** 统计当前已启用的模块数量 */
+export function countEnabledModules(modules: ModuleToggleConfig): number {
+  let count = 0;
+  for (const item of MODULE_METADATA) {
+    if (modules[item.key]) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** 将嵌套配置对象扁平化为以点号分隔的键值映射 */
+export function flattenConfig(
+  config: TeririStyleConfig,
+): Record<string, unknown> {
+  return {
+    enabled: config.enabled,
+    reloadStrategy: config.reloadStrategy,
+    workbenchHtmlPath: config.workbenchHtmlPath,
+    autoApplyOnConfigChange: config.autoApplyOnConfigChange,
+    'ui.showStatusBar': config.ui.showStatusBar,
+    'modules.glassmorphism': config.modules.glassmorphism,
+    'modules.sidebar': config.modules.sidebar,
+    'modules.editor': config.modules.editor,
+    'modules.tabs': config.modules.tabs,
+    'modules.commandPalette': config.modules.commandPalette,
+    'modules.statusBar': config.modules.statusBar,
+    'modules.activityBar': config.modules.activityBar,
+    'modules.notifications': config.modules.notifications,
+    'modules.menus': config.modules.menus,
+    'modules.scrollbar': config.modules.scrollbar,
+    'modules.windowTransition': config.modules.windowTransition,
+    'visual.blur': config.visual.blur,
+    'visual.opacity': config.visual.opacity,
+    'visual.brightness': config.visual.brightness,
+    'visual.saturate': config.visual.saturate,
+    'visual.borderRadius': config.visual.borderRadius,
+    'visual.listRowBorderRadius': config.visual.listRowBorderRadius,
+    'motion.enabled': config.motion.enabled,
+    'motion.durationScale': config.motion.durationScale,
+    'motion.baseDuration': config.motion.baseDuration,
+    'motion.easing': config.motion.easing,
+    'motion.tabStyle': config.motion.tabStyle,
+    'motion.respectReducedMotion': config.motion.respectReducedMotion,
+    'theme.mode': config.theme.mode,
+    'cursor.style': config.cursor.style,
+    'cursor.width': config.cursor.width,
+    'cursor.glow': config.cursor.glow,
+    'cursor.color': config.cursor.color,
+    'typography.uiFontFamily': config.typography.uiFontFamily,
+    'typography.hoverFontFamily': config.typography.hoverFontFamily,
+    'typography.keywordHighlightSelector':
+      config.typography.keywordHighlightSelector,
+    customCss: config.customCss,
+    customCssPath: config.customCssPath,
+  };
+}
+
+/**
+ * 纯函数：将指定预设合并到基础配置上并通过 parseConfig 做范围与枚举校验。
+ */
+export function applyPresetToConfig(
+  baseConfig: TeririStyleConfig,
+  preset: StylePreset,
+): TeririStyleConfig {
+  const merged = {
+    ...flattenConfig(baseConfig),
+    ...preset.values,
+  };
+  return parseConfig(createMapConfigReader(merged));
+}
+
+/**
+ * 检测当前配置是否精确匹配某套内置预设（仅比对该预设定义的字段）。
+ */
+export function detectMatchingPreset(
+  config: TeririStyleConfig,
+): StylePreset | undefined {
+  const flat = flattenConfig(config);
+  for (const preset of STYLE_PRESETS) {
+    const entries = Object.entries(preset.values);
+    const matched = entries.every(([key, expected]) => flat[key] === expected);
+    if (matched) {
+      return preset;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 返回执行“恢复默认配置”时需要重置的所有配置键（不含用户自定义的 workbenchHtmlPath，
+ * 但包含所有样式、动效、主题、光标、排版与界面设置）。
+ */
+export function getResettableConfigKeys(): string[] {
+  return Object.keys(flattenConfig(DEFAULT_CONFIG));
+}

@@ -85,6 +85,16 @@ export function parseConfig(reader: ConfigReader): TeririStyleConfig {
       reader.get('workbenchHtmlPath'),
       d.workbenchHtmlPath,
     ),
+    autoApplyOnConfigChange: readBoolean(
+      reader.get('autoApplyOnConfigChange'),
+      d.autoApplyOnConfigChange,
+    ),
+    ui: {
+      showStatusBar: readBoolean(
+        reader.get('ui.showStatusBar'),
+        d.ui.showStatusBar,
+      ),
+    },
     modules: {
       glassmorphism: readBoolean(
         reader.get('modules.glassmorphism'),

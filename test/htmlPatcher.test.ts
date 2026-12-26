@@ -58,12 +58,24 @@ describe('HTML 幂等注入与清理器（injector/htmlPatcher）', () => {
     assert.equal(removed.html, SAMPLE_HTML);
   });
 
-  it('应保留 CRLF 换行风格并在移除后完整复原', () => {
+  it('应保留 CRLF 换行风格并在二次幂等替换后不混入 LF 且可完整复原', () => {
     const crlfHtml = SAMPLE_HTML.replace(/\n/g, '\r\n');
-    const injected = injectCssIntoHtml(crlfHtml, '.crlf { color: green; }');
-    assert.ok(injected.html.includes('\r\n'));
+    const first = injectCssIntoHtml(crlfHtml, '.crlf-v1 {\n  color: green;\n}');
+    assert.equal(first.wasAlreadyPatched, false);
+    assert.ok(first.html.includes('\r\n'));
+    assert.doesNotMatch(first.html, /(?<!\r)\n/);
 
-    const removed = removeCssFromHtml(injected.html);
+    // 二次幂等替换（wasAlreadyPatched === true）同样应保持纯 CRLF，不混入任何孤立 LF
+    const second = injectCssIntoHtml(
+      first.html,
+      '.crlf-v2 {\n  color: purple;\n  opacity: 0.8;\n}',
+    );
+    assert.equal(second.wasAlreadyPatched, true);
+    assert.ok(!second.html.includes('.crlf-v1'));
+    assert.ok(second.html.includes('.crlf-v2'));
+    assert.doesNotMatch(second.html, /(?<!\r)\n/);
+
+    const removed = removeCssFromHtml(second.html);
     assert.equal(removed.html, crlfHtml);
   });
 

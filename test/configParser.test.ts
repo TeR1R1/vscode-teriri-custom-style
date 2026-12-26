@@ -15,6 +15,8 @@ describe('配置解析器（config/parser）', () => {
         enabled: false,
         reloadStrategy: 'auto',
         workbenchHtmlPath: '  /opt/code/workbench.html  ',
+        autoApplyOnConfigChange: false,
+        'ui.showStatusBar': false,
         'modules.sidebar': false,
         'modules.tabs': false,
         'visual.blur': 20,
@@ -45,6 +47,8 @@ describe('配置解析器（config/parser）', () => {
     assert.equal(config.enabled, false);
     assert.equal(config.reloadStrategy, 'auto');
     assert.equal(config.workbenchHtmlPath, '/opt/code/workbench.html');
+    assert.equal(config.autoApplyOnConfigChange, false);
+    assert.equal(config.ui.showStatusBar, false);
     assert.equal(config.modules.sidebar, false);
     assert.equal(config.modules.tabs, false);
     assert.equal(config.modules.editor, true);

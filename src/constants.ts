@@ -6,10 +6,19 @@ export const CONFIG_SECTION = 'teririStyle';
 
 /** 扩展命令 ID 集合 */
 export const COMMAND_IDS = {
+  openControlPanel: 'teririStyle.openControlPanel',
+  toggleEnabled: 'teririStyle.toggleEnabled',
+  selectPreset: 'teririStyle.selectPreset',
+  toggleModules: 'teririStyle.toggleModules',
   enable: 'teririStyle.enable',
   disable: 'teririStyle.disable',
   reapply: 'teririStyle.reapply',
+  resetConfig: 'teririStyle.resetConfig',
+  openSettings: 'teririStyle.openSettings',
 } as const;
+
+/** 配置变更自动应用防抖延迟（毫秒） */
+export const AUTO_APPLY_DEBOUNCE_MS = 600;
 
 /** HTML 注入区块起止标记（用于幂等更新与干净卸载） */
 export const INJECTION_MARKERS = {

@@ -52,6 +52,13 @@ export function injectCssIntoHtml(
   const block = buildInjectedBlock(css);
   const wasAlreadyPatched = isHtmlPatched(html);
 
+  // 检测原始文件换行风格以保持最小变更（覆盖首次注入与二次幂等替换两个分支）
+  const eol = html.includes('\r\n') ? '\r\n' : '\n';
+  const normalizedBlock =
+    eol === '\r\n'
+      ? block.replace(/\r?\n/g, '\r\n')
+      : block.replace(/\r\n/g, '\n');
+
   if (wasAlreadyPatched) {
     // 先清理可能存在的重复区块，再在首次出现处替换
     const firstMatchIndex = html.indexOf(INJECTION_MARKERS.start);
@@ -66,14 +73,10 @@ export function injectCssIntoHtml(
         : '';
 
     return {
-      html: `${cleanedBefore}${block}${afterFirst}`,
+      html: `${cleanedBefore}${normalizedBlock}${afterFirst}`,
       wasAlreadyPatched: true,
     };
   }
-
-  // 检测原始文件换行风格以保持最小变更
-  const eol = html.includes('\r\n') ? '\r\n' : '\n';
-  const normalizedBlock = eol === '\r\n' ? block.replace(/\n/g, '\r\n') : block;
 
   const headCloseMatch = /<\/head>/i.exec(html);
   if (headCloseMatch && headCloseMatch.index !== undefined) {

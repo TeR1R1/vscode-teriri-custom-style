@@ -13,6 +13,10 @@ export const DEFAULT_CONFIG: TeririStyleConfig = {
   enabled: true,
   reloadStrategy: 'prompt',
   workbenchHtmlPath: '',
+  autoApplyOnConfigChange: true,
+  ui: {
+    showStatusBar: true,
+  },
   modules: {
     glassmorphism: true,
     sidebar: true,

@@ -80,11 +80,19 @@ export interface TypographyConfig {
   keywordHighlightSelector: string;
 }
 
+/** 界面交互配置 */
+export interface UiConfig {
+  /** 是否在底部状态栏显示快捷控制按钮 */
+  showStatusBar: boolean;
+}
+
 /** 完整的扩展配置模型 */
 export interface TeririStyleConfig {
   enabled: boolean;
   reloadStrategy: ReloadStrategy;
   workbenchHtmlPath: string;
+  autoApplyOnConfigChange: boolean;
+  ui: UiConfig;
   modules: ModuleToggleConfig;
   visual: VisualConfig;
   motion: MotionConfig;
@@ -93,6 +101,22 @@ export interface TeririStyleConfig {
   typography: TypographyConfig;
   customCss: string;
   customCssPath: string;
+}
+
+/** 注入状态诊断快照 */
+export interface InjectionStatusSnapshot {
+  /** 是否成功解析到 workbench.html */
+  resolved: boolean;
+  /** 目标路径（若解析成功） */
+  targetPath?: string;
+  /** 路径来源 */
+  source?: 'custom' | 'appRoot' | 'systemScan';
+  /** 目标文件是否已包含注入标记 */
+  isPatched: boolean;
+  /** 是否存在纯净备份文件 */
+  hasBackup: boolean;
+  /** 若解析或读取失败时的错误摘要 */
+  errorMessage?: string;
 }
 
 /** 抽象的配置读取接口，便于在 VS Code 与纯单元测试环境中复用 */

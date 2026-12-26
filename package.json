@@ -36,12 +36,30 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onCommand:teririStyle.enable",
-    "onCommand:teririStyle.disable",
-    "onCommand:teririStyle.reapply"
+    "onStartupFinished"
   ],
   "contributes": {
     "commands": [
+      {
+        "command": "teririStyle.openControlPanel",
+        "title": "打开快捷控制面板",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.toggleEnabled",
+        "title": "一键切换启用/禁用",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.selectPreset",
+        "title": "切换预设方案",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.toggleModules",
+        "title": "快速开关样式模块",
+        "category": "Teriri 样式"
+      },
       {
         "command": "teririStyle.enable",
         "title": "启用并应用样式",
@@ -55,6 +73,16 @@
       {
         "command": "teririStyle.reapply",
         "title": "重新应用样式",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.resetConfig",
+        "title": "恢复默认配置",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.openSettings",
+        "title": "打开扩展设置",
         "category": "Teriri 样式"
       }
     ],
@@ -91,6 +119,18 @@
             "default": "",
             "order": 3,
             "description": "手动指定 VS Code 安装目录或 workbench.html（含 workbench.esm.html）文件完整路径；留空时将自动探测当前编辑器安装位置（支持 Windows / macOS / Linux 及 VS Code / Insiders / VSCodium / Cursor）。"
+          },
+          "teririStyle.autoApplyOnConfigChange": {
+            "type": "boolean",
+            "default": true,
+            "order": 4,
+            "description": "修改扩展设置后自动防抖重新生成并注入样式（关闭后需手动执行“重新应用样式”）。"
+          },
+          "teririStyle.ui.showStatusBar": {
+            "type": "boolean",
+            "default": true,
+            "order": 5,
+            "description": "是否在底部状态栏显示 Teriri 样式快捷控制按钮，点击可一键打开快捷控制面板。"
           }
         }
       },
