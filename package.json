@@ -1,16 +1,410 @@
 {
-  "name": "vscode-teriri-style",
+  "name": "vscode-teriri-custom-style",
+  "displayName": "Teriri Custom Style（VS Code 毛玻璃与非线性动效）",
+  "description": "无需外部 CSS 加载器，为 VS Code 提供可自由配置的毛玻璃质感、圆角浮层、彩虹光标与非线性交互动效。",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "sass2css": "sass --watch D:\\Project\\vscode-css\\vscode-teriri-style\\temp.scss:D:\\Project\\vscode-css\\vscode-teriri-style\\temp.css"
-  },
-  "keywords": [],
-  "author": "",
+  "publisher": "teriri",
   "license": "ISC",
+  "icon": "assets/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TeR1R1/vscode-teriri-custom-style.git"
+  },
+  "homepage": "https://github.com/TeR1R1/vscode-teriri-custom-style#readme",
+  "bugs": {
+    "url": "https://github.com/TeR1R1/vscode-teriri-custom-style/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Themes",
+    "Other"
+  ],
+  "keywords": [
+    "vscode",
+    "custom-style",
+    "custom-css",
+    "glassmorphism",
+    "blur",
+    "animation",
+    "ui",
+    "theme",
+    "毛玻璃",
+    "动效",
+    "自定义样式"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onCommand:teririStyle.enable",
+    "onCommand:teririStyle.disable",
+    "onCommand:teririStyle.reapply"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "teririStyle.enable",
+        "title": "启用并应用样式",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.disable",
+        "title": "禁用并还原原始样式",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.reapply",
+        "title": "重新应用样式",
+        "category": "Teriri 样式"
+      }
+    ],
+    "configuration": [
+      {
+        "id": "teririStyle.general",
+        "order": 1,
+        "title": "Teriri 样式：基础与注入设置",
+        "properties": {
+          "teririStyle.enabled": {
+            "type": "boolean",
+            "default": true,
+            "order": 1,
+            "description": "全局总开关：控制是否启用 Teriri 自定义样式与动效。关闭后执行“重新应用样式”或“禁用并还原原始样式”即可移除注入内容。"
+          },
+          "teririStyle.reloadStrategy": {
+            "type": "string",
+            "enum": [
+              "prompt",
+              "auto",
+              "none"
+            ],
+            "enumDescriptions": [
+              "每次应用或还原样式后弹窗提示并由用户确认重载窗口（推荐）",
+              "每次应用或还原样式后自动重新加载当前窗口以立即生效",
+              "仅在通知栏显示完成消息，不触发窗口重载"
+            ],
+            "default": "prompt",
+            "order": 2,
+            "description": "样式应用或还原后的窗口重载策略。"
+          },
+          "teririStyle.workbenchHtmlPath": {
+            "type": "string",
+            "default": "",
+            "order": 3,
+            "description": "手动指定 VS Code 安装目录或 workbench.html（含 workbench.esm.html）文件完整路径；留空时将自动探测当前编辑器安装位置（支持 Windows / macOS / Linux 及 VS Code / Insiders / VSCodium / Cursor）。"
+          }
+        }
+      },
+      {
+        "id": "teririStyle.modules",
+        "order": 2,
+        "title": "Teriri 样式：模块开关",
+        "properties": {
+          "teririStyle.modules.glassmorphism": {
+            "type": "boolean",
+            "default": true,
+            "order": 1,
+            "description": "启用毛玻璃与背景透明基础支持（窗口透明容器、底色统一、面板顶部圆角与基础列表行圆角）。"
+          },
+          "teririStyle.modules.sidebar": {
+            "type": "boolean",
+            "default": true,
+            "order": 2,
+            "description": "启用侧边栏与资源管理器样式及动效（文件列表入场动画、展开高度平滑过渡、选中/悬停状态图标提示、扩展列表过渡）。"
+          },
+          "teririStyle.modules.editor": {
+            "type": "boolean",
+            "default": true,
+            "order": 3,
+            "description": "启用编辑器区域样式与动效（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑导航动画、提示灯泡平滑移动、编辑器侧边阴影与关键字光效）。"
+          },
+          "teririStyle.modules.tabs": {
+            "type": "boolean",
+            "default": true,
+            "order": 4,
+            "description": "启用标签页样式与切换动效（新建、移动、激活与悬停标签页动画）。"
+          },
+          "teririStyle.modules.commandPalette": {
+            "type": "boolean",
+            "default": true,
+            "order": 5,
+            "description": "启用命令面板与浮层弹窗样式及动效（Quick Input 命令框、顶部命令中心、查找替换窗口、代码补全提示框与悬停文档窗口）。"
+          },
+          "teririStyle.modules.statusBar": {
+            "type": "boolean",
+            "default": true,
+            "order": 6,
+            "description": "启用底部状态栏圆角、微透明玻璃质感与状态项交互过渡样式。"
+          },
+          "teririStyle.modules.activityBar": {
+            "type": "boolean",
+            "default": true,
+            "order": 7,
+            "description": "启用左侧活动栏图标过渡、微透明背景与选中高亮动效。"
+          },
+          "teririStyle.modules.notifications": {
+            "type": "boolean",
+            "default": true,
+            "order": 8,
+            "description": "启用通知中心与弹出通知的毛玻璃背景、圆角外观及入场动效。"
+          },
+          "teririStyle.modules.menus": {
+            "type": "boolean",
+            "default": true,
+            "order": 9,
+            "description": "启用右键菜单、上下文下拉菜单与悬停提示气泡的毛玻璃、圆角及入场动效。"
+          },
+          "teririStyle.modules.scrollbar": {
+            "type": "boolean",
+            "default": true,
+            "order": 10,
+            "description": "启用滚动条圆角外观，以及列表渲染侧滑入场与聚焦放大过渡动效（兼容原 Scrolling 与 Active 模块）。"
+          },
+          "teririStyle.modules.windowTransition": {
+            "type": "boolean",
+            "default": true,
+            "order": 11,
+            "description": "启用窗口分割区域平滑平移过渡动画（如切换侧边栏、最大化或调整布局时的过渡效果，兼容原 Misc 模块）。"
+          }
+        }
+      },
+      {
+        "id": "teririStyle.visual",
+        "order": 3,
+        "title": "Teriri 样式：视觉参数",
+        "properties": {
+          "teririStyle.visual.blur": {
+            "type": "number",
+            "default": 12,
+            "minimum": 0,
+            "maximum": 40,
+            "order": 1,
+            "description": "毛玻璃背景模糊半径（单位：px，范围 0–40，默认 12）。"
+          },
+          "teririStyle.visual.opacity": {
+            "type": "number",
+            "default": 0.2,
+            "minimum": 0,
+            "maximum": 1,
+            "order": 2,
+            "description": "毛玻璃浮层与弹窗容器的背景不透明度（范围 0–1，0 为完全透明，1 为完全不透明，默认 0.2）。"
+          },
+          "teririStyle.visual.brightness": {
+            "type": "number",
+            "default": 120,
+            "minimum": 50,
+            "maximum": 200,
+            "order": 3,
+            "description": "毛玻璃背景亮度百分比（单位：%，范围 50–200，100 为原始亮度，默认 120）。"
+          },
+          "teririStyle.visual.saturate": {
+            "type": "number",
+            "default": 120,
+            "minimum": 50,
+            "maximum": 250,
+            "order": 4,
+            "description": "毛玻璃背景饱和度百分比（单位：%，范围 50–250，100 为原始饱和度，默认 120）。"
+          },
+          "teririStyle.visual.borderRadius": {
+            "type": "number",
+            "default": 12,
+            "minimum": 0,
+            "maximum": 28,
+            "order": 5,
+            "description": "弹窗、菜单、代码提示框与悬停浮层的圆角半径（单位：px，范围 0–28，默认 12）。"
+          },
+          "teririStyle.visual.listRowBorderRadius": {
+            "type": "number",
+            "default": 4,
+            "minimum": 0,
+            "maximum": 16,
+            "order": 6,
+            "description": "列表行（资源管理器文件项、命令面板选项等）的圆角半径（单位：px，范围 0–16，默认 4）。"
+          }
+        }
+      },
+      {
+        "id": "teririStyle.motion",
+        "order": 4,
+        "title": "Teriri 样式：动效参数",
+        "properties": {
+          "teririStyle.motion.enabled": {
+            "type": "boolean",
+            "default": true,
+            "order": 1,
+            "description": "动效总开关：关闭后仅保留静态毛玻璃、圆角与排版样式，禁用全部 CSS 过渡与关键帧动画。"
+          },
+          "teririStyle.motion.durationScale": {
+            "type": "number",
+            "default": 1,
+            "minimum": 0.2,
+            "maximum": 3,
+            "order": 2,
+            "description": "全局动画时长倍率（范围 0.2–3，小于 1 更快，大于 1 更慢，默认 1）。"
+          },
+          "teririStyle.motion.baseDuration": {
+            "type": "number",
+            "default": 300,
+            "minimum": 50,
+            "maximum": 1000,
+            "order": 3,
+            "description": "基础动画与窗口过渡参考时长（单位：ms，范围 50–1000，默认 300）。"
+          },
+          "teririStyle.motion.easing": {
+            "type": "string",
+            "enum": [
+              "smooth",
+              "bouncy",
+              "snappy",
+              "linear"
+            ],
+            "enumDescriptions": [
+              "流畅缓动（cubic-bezier(0.22, 1, 0.36, 1)）",
+              "弹性非线性（cubic-bezier(0.41, 0.61, 0, 1.15)）",
+              "利落快进（cubic-bezier(0.4, 0, 0.2, 1)）",
+              "线性匀速（linear）"
+            ],
+            "default": "smooth",
+            "order": 4,
+            "description": "动效缓动曲线预设，应用于窗口过渡、浮层入场与控件交互动画。"
+          },
+          "teririStyle.motion.tabStyle": {
+            "type": "string",
+            "enum": [
+              "flip",
+              "scale",
+              "slide"
+            ],
+            "enumDescriptions": [
+              "3D 翻转入场（flip，默认）",
+              "缩放弹出入场（scale）",
+              "横向滑入入场（slide）"
+            ],
+            "default": "flip",
+            "order": 5,
+            "description": "新建标签页时的动画风格（复用内置三套标签页动效资产）。"
+          },
+          "teririStyle.motion.respectReducedMotion": {
+            "type": "boolean",
+            "default": true,
+            "order": 6,
+            "description": "是否遵循操作系统的“减弱动态效果”（prefers-reduced-motion: reduce）无障碍设置。"
+          }
+        }
+      },
+      {
+        "id": "teririStyle.themeAndTypography",
+        "order": 5,
+        "title": "Teriri 样式：主题与排版个性化",
+        "properties": {
+          "teririStyle.theme.mode": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "dark",
+              "light"
+            ],
+            "enumDescriptions": [
+              "自动适配当前 VS Code 深色或浅色主题（推荐）",
+              "强制使用深色玻璃色调与阴影",
+              "强制使用浅色玻璃色调与阴影"
+            ],
+            "default": "auto",
+            "order": 1,
+            "description": "毛玻璃浮层、边框与阴影的深浅色主题适配策略。"
+          },
+          "teririStyle.cursor.style": {
+            "type": "string",
+            "enum": [
+              "rainbow",
+              "solid",
+              "default"
+            ],
+            "enumDescriptions": [
+              "彩虹流光渐变光标（rainbow，经典效果）",
+              "自定义单色发光光标（solid）",
+              "保留编辑器原生光标样式（default）"
+            ],
+            "default": "rainbow",
+            "order": 2,
+            "description": "编辑器光标视觉与动效风格。"
+          },
+          "teririStyle.cursor.width": {
+            "type": "number",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 8,
+            "order": 3,
+            "description": "自定义光标宽度（单位：px，范围 1–8，默认 3；当光标风格为 default 时不生效）。"
+          },
+          "teririStyle.cursor.glow": {
+            "type": "boolean",
+            "default": true,
+            "order": 4,
+            "description": "是否启用光标柔和发光光晕效果（当光标风格为 default 时不生效）。"
+          },
+          "teririStyle.cursor.color": {
+            "type": "string",
+            "default": "#00e5ff",
+            "order": 5,
+            "description": "单色发光光标颜色值（仅在 teririStyle.cursor.style 设为 solid 时生效，支持任意合法 CSS 颜色）。"
+          },
+          "teririStyle.typography.uiFontFamily": {
+            "type": "string",
+            "default": "",
+            "order": 6,
+            "description": "自定义 VS Code 主界面字体族（例如 \"HarmonyOS Sans SC\", \"Microsoft YaHei\", sans-serif）；留空则保持系统默认字体。"
+          },
+          "teririStyle.typography.hoverFontFamily": {
+            "type": "string",
+            "default": "\"JetBrains Mono\", \"霞鹜文楷等宽\", monospace",
+            "order": 7,
+            "description": "代码悬停提示框（Hover）使用的字体族；留空则继承编辑器默认字体。"
+          },
+          "teririStyle.typography.keywordHighlightSelector": {
+            "type": "string",
+            "default": "span.mtk8",
+            "order": 8,
+            "description": "关键字高亮光效对应的 Token CSS 选择器（不同配色主题的类名可能不同，如 span.mtk4 或 span.mtk8）；留空可禁用关键字光效。"
+          }
+        }
+      },
+      {
+        "id": "teririStyle.custom",
+        "order": 6,
+        "title": "Teriri 样式：自定义扩展 CSS",
+        "properties": {
+          "teririStyle.customCss": {
+            "type": "string",
+            "default": "",
+            "order": 1,
+            "description": "直接追加在生成样式末尾的自定义 CSS 代码片段，可用于覆盖任意局部样式。"
+          },
+          "teririStyle.customCssPath": {
+            "type": "string",
+            "default": "",
+            "order": 2,
+            "description": "外部自定义 CSS 文件路径（支持绝对路径或以 ~ 开头的用户目录路径），应用样式时会自动读取并追加到末尾。"
+          }
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "vscode:uninstall": "node dist/uninstall.js",
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test \"out-test/test/**/*.test.js\"",
+    "package": "vsce package",
+    "publish:vsce": "vsce publish",
+    "publish:ovsx": "ovsx publish"
+  },
   "devDependencies": {
-    "scss": "^0.2.4"
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.2"
   }
 }

@@ -1,0 +1,124 @@
+import { INJECTION_MARKERS } from '../constants';
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const MARKER_BLOCK_REGEX = new RegExp(
+  `\\r?\\n?${escapeRegExp(INJECTION_MARKERS.start)}[\\s\\S]*?${escapeRegExp(INJECTION_MARKERS.end)}`,
+  'g',
+);
+
+/**
+ * 防止自定义 CSS 中出现 `</style>` 提前闭合 HTML 标签，将其安全转义。
+ */
+export function sanitizeCssForInlineStyle(css: string): string {
+  return css.replace(/<\/style/gi, '<\\/style');
+}
+
+/**
+ * 构建带有起止注释标记的完整 `<style>` 注入片段。
+ */
+export function buildInjectedBlock(css: string): string {
+  const safeCss = sanitizeCssForInlineStyle(css.trim());
+  return [
+    INJECTION_MARKERS.start,
+    `<style id="${INJECTION_MARKERS.styleTagId}">`,
+    safeCss,
+    '</style>',
+    INJECTION_MARKERS.end,
+  ].join('\n');
+}
+
+/**
+ * 判断 HTML 内容中是否已存在 Teriri Custom Style 注入标记。
+ */
+export function isHtmlPatched(html: string): boolean {
+  return (
+    html.includes(INJECTION_MARKERS.start) &&
+    html.includes(INJECTION_MARKERS.end)
+  );
+}
+
+/**
+ * 将 CSS 幂等注入或更新到 workbench.html 内容中：
+ * - 若已存在起止标记区块，则在原位置替换（幂等更新）；
+ * - 若不存在，则优先插入到 `</head>` 之前，其次 `</html>` 之前，最后追加到末尾。
+ */
+export function injectCssIntoHtml(
+  html: string,
+  css: string,
+): { html: string; wasAlreadyPatched: boolean } {
+  const block = buildInjectedBlock(css);
+  const wasAlreadyPatched = isHtmlPatched(html);
+
+  if (wasAlreadyPatched) {
+    // 先清理可能存在的重复区块，再在首次出现处替换
+    const firstMatchIndex = html.indexOf(INJECTION_MARKERS.start);
+    const cleanedBefore = html.slice(0, firstMatchIndex);
+    const remainder = html.slice(firstMatchIndex);
+    const firstEndIdx = remainder.indexOf(INJECTION_MARKERS.end);
+    const afterFirst =
+      firstEndIdx >= 0
+        ? remainder
+            .slice(firstEndIdx + INJECTION_MARKERS.end.length)
+            .replace(MARKER_BLOCK_REGEX, '')
+        : '';
+
+    return {
+      html: `${cleanedBefore}${block}${afterFirst}`,
+      wasAlreadyPatched: true,
+    };
+  }
+
+  // 检测原始文件换行风格以保持最小变更
+  const eol = html.includes('\r\n') ? '\r\n' : '\n';
+  const normalizedBlock = eol === '\r\n' ? block.replace(/\n/g, '\r\n') : block;
+
+  const headCloseMatch = /<\/head>/i.exec(html);
+  if (headCloseMatch && headCloseMatch.index !== undefined) {
+    const idx = headCloseMatch.index;
+    return {
+      html: `${html.slice(0, idx)}${normalizedBlock}${eol}${html.slice(idx)}`,
+      wasAlreadyPatched: false,
+    };
+  }
+
+  const htmlCloseMatch = /<\/html>/i.exec(html);
+  if (htmlCloseMatch && htmlCloseMatch.index !== undefined) {
+    const idx = htmlCloseMatch.index;
+    return {
+      html: `${html.slice(0, idx)}${normalizedBlock}${eol}${html.slice(idx)}`,
+      wasAlreadyPatched: false,
+    };
+  }
+
+  const separator = html.length > 0 && !html.endsWith('\n') ? eol : '';
+  return {
+    html: `${html}${separator}${normalizedBlock}${eol}`,
+    wasAlreadyPatched: false,
+  };
+}
+
+/**
+ * 从 workbench.html 内容中彻底移除 Teriri Custom Style 注入区块。
+ */
+export function removeCssFromHtml(html: string): {
+  html: string;
+  removed: boolean;
+} {
+  if (!isHtmlPatched(html)) {
+    return { html, removed: false };
+  }
+
+  // 同时移除注入时紧跟在 END 标记后的单个换行符，以便与原始内容字节级一致
+  const exactRegex = new RegExp(
+    `${escapeRegExp(INJECTION_MARKERS.start)}[\\s\\S]*?${escapeRegExp(INJECTION_MARKERS.end)}\\r?\\n?`,
+    'g',
+  );
+  const cleaned = html.replace(exactRegex, '');
+  return {
+    html: cleaned,
+    removed: cleaned !== html,
+  };
+}

@@ -1,0 +1,61 @@
+import { MotionEasing, TeririStyleConfig } from '../types';
+
+/** 各缓动曲线预设对应的 CSS timing-function */
+export const EASING_CURVES: Record<MotionEasing, string> = {
+  smooth: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  bouncy: 'cubic-bezier(0.41, 0.61, 0, 1.15)',
+  snappy: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  linear: 'linear',
+};
+
+/** 与 package.json contributes.configuration 完全一致的默认配置 */
+export const DEFAULT_CONFIG: TeririStyleConfig = {
+  enabled: true,
+  reloadStrategy: 'prompt',
+  workbenchHtmlPath: '',
+  modules: {
+    glassmorphism: true,
+    sidebar: true,
+    editor: true,
+    tabs: true,
+    commandPalette: true,
+    statusBar: true,
+    activityBar: true,
+    notifications: true,
+    menus: true,
+    scrollbar: true,
+    windowTransition: true,
+  },
+  visual: {
+    blur: 12,
+    opacity: 0.2,
+    brightness: 120,
+    saturate: 120,
+    borderRadius: 12,
+    listRowBorderRadius: 4,
+  },
+  motion: {
+    enabled: true,
+    durationScale: 1,
+    baseDuration: 300,
+    easing: 'smooth',
+    tabStyle: 'flip',
+    respectReducedMotion: true,
+  },
+  theme: {
+    mode: 'auto',
+  },
+  cursor: {
+    style: 'rainbow',
+    width: 3,
+    glow: true,
+    color: '#00e5ff',
+  },
+  typography: {
+    uiFontFamily: '',
+    hoverFontFamily: '"JetBrains Mono", "霞鹜文楷等宽", monospace',
+    keywordHighlightSelector: 'span.mtk8',
+  },
+  customCss: '',
+  customCssPath: '',
+};
