@@ -9,7 +9,7 @@ import {
 } from '../ui/controlPanel';
 
 /**
- * 注册扩展全部 9 条命令，并统一托管到 ExtensionContext.subscriptions。
+ * 注册扩展全部 10 条命令，并统一托管到 ExtensionContext.subscriptions。
  */
 export function registerCommands(
   context: vscode.ExtensionContext,
@@ -55,6 +55,9 @@ export function registerCommands(
     ),
     register(COMMAND_IDS.openSettings, '打开扩展设置', () =>
       service.openSettings(),
+    ),
+    register(COMMAND_IDS.previewCss, '预览当前生成的 CSS', () =>
+      service.previewGeneratedCss(),
     ),
   );
 }

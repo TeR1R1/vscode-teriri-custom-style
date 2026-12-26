@@ -165,3 +165,59 @@ export function generateCss(
     warnings,
   };
 }
+
+export interface PreviewCssDocumentResult extends GeneratedCssResult {
+  /** 包含诊断头注释与完整生成 CSS 的预览文本 */
+  readonly content: string;
+}
+
+/**
+ * 构建“预览当前生成的 CSS”只读编辑器文档内容（不修改 workbench.html）。
+ */
+export function buildPreviewCssDocument(
+  config: TeririStyleConfig,
+  options: GenerateCssOptions = {},
+): PreviewCssDocumentResult {
+  const generated = generateCss(config, options);
+  const detectedThemeLabel = options.detectedColorTheme
+    ? `（当前探测：${options.detectedColorTheme}）`
+    : '';
+  const themeLine =
+    config.theme.mode === 'auto'
+      ? `auto${detectedThemeLabel}`
+      : config.theme.mode;
+  const modulesLine =
+    generated.enabledModules.length > 0
+      ? generated.enabledModules.join(', ')
+      : '无';
+
+  const headerLines = [
+    '/* ============================================================================',
+    ' * Teriri Custom Style — 当前生成的 CSS 预览（仅预览，未修改 workbench.html）',
+    ` * 全局开关：${config.enabled ? '已启用' : '已禁用'}`,
+    ` * 主题适配：${themeLine}`,
+    ` * 已启用模块（${generated.enabledModules.length}）：${modulesLine}`,
+  ];
+
+  if (generated.warnings.length > 0) {
+    headerLines.push(` * 告警提示（${generated.warnings.length}）：`);
+    for (const warning of generated.warnings) {
+      headerLines.push(` *   - ${warning}`);
+    }
+  } else {
+    headerLines.push(' * 告警提示：无');
+  }
+
+  headerLines.push(
+    ' * ============================================================================ */',
+  );
+
+  const body = config.enabled
+    ? generated.css
+    : '/* 当前全局总开关 teririStyle.enabled 为关闭状态，实际应用时不会向 workbench.html 注入任何样式。 */';
+
+  return {
+    ...generated,
+    content: `${headerLines.join('\n')}\n\n${body}\n`,
+  };
+}

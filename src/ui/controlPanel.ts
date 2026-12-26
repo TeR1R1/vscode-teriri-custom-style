@@ -217,6 +217,11 @@ export async function openControlPanel(service: StyleService): Promise<void> {
       detail: '诊断当前探测到的目标文件路径、注入标记与纯净备份状态',
       action: () => showDiagnosticsFlow(service),
     },
+    {
+      label: '$(code) 预览当前生成的 CSS',
+      detail: '在新编辑器标签页中查看当前配置生成的完整 CSS（不修改 workbench.html）',
+      action: () => service.previewGeneratedCss(),
+    },
   ];
 
   const picked = await vscode.window.showQuickPick(items, {
@@ -371,6 +376,11 @@ export async function showDiagnosticsFlow(
         ? '$(shield) 纯净备份文件：已存在 (.teriri-backup)'
         : '$(info) 纯净备份文件：尚未创建',
       description: `全局开关：${config.enabled ? '已启用' : '已禁用'} · 模块：${enabledCount}/${MODULE_METADATA.length}`,
+    },
+    {
+      label: '$(code) 预览当前生成的 CSS',
+      detail: '在新编辑器标签页中查看当前配置生成的完整 CSS（不修改 workbench.html）',
+      action: () => service.previewGeneratedCss(),
     },
     {
       label: '$(gear) 打开扩展设置页',

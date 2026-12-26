@@ -13,3 +13,5 @@ esbuild.config.mjs
 **/*.map
 **/*.ts
 *.vsix
+Style/teriri-style.css
+Animate/teriri-animate.css
