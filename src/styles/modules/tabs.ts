@@ -52,8 +52,14 @@ export function buildTabsModule(config: TeririStyleConfig): string {
       ? [
           `  transform-origin: ${tabAnim.origin};`,
           `  animation: ${tabAnim.keyframe} var(--teriri-duration-base) var(--teriri-easing);`,
+          '  transition: color var(--teriri-duration-fast) var(--teriri-easing), text-shadow var(--teriri-duration-fast) var(--teriri-easing);',
         ]
       : []),
+    '}',
+    '/* 悬停仅通过过渡切换文字颜色与光晕，不覆写 animation 避免鼠标移出后重播入场动画 */',
+    '.tabs-container > .tab:hover {',
+    '  color: var(--teriri-text-glow);',
+    '  text-shadow: var(--teriri-text-shadow-active);',
     '}',
     '.tabs-container > .tab.active {',
     '  border-bottom: 1px solid var(--tab-border-bottom-color);',
@@ -61,15 +67,14 @@ export function buildTabsModule(config: TeririStyleConfig): string {
     '  text-shadow: 0 0 1px var(--vscode-tab-activeForeground);',
     '  box-shadow: inset 0 -6px 16px -16px var(--tab-border-bottom-color);',
     '}',
+    '.tabs-container > .tab.active:hover {',
+    '  color: var(--teriri-text-glow);',
+    '  text-shadow: var(--teriri-text-shadow-active);',
+    '}',
   ];
 
   if (config.motion.enabled) {
     parts.push(
-      '.tabs-container > .tab:hover {',
-      '  --font-color-0: var(--vscode-tab-inactiveForeground);',
-      '  --font-color-1: var(--teriri-text-glow);',
-      '  animation: teririFadeLightIn var(--teriri-duration-fast) forwards;',
-      '}',
       '.tabs-container > .tab.active {',
       `  animation: ${tabAnim.keyframe} var(--teriri-duration-base) var(--teriri-easing), teririTabActive var(--teriri-duration-base) var(--teriri-easing);`,
       '}',

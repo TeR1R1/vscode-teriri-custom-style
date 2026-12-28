@@ -31,13 +31,23 @@ export function buildCssVariables(
 
   const blurStrong = Math.min(48, Math.round(visual.blur * 1.5));
   const blurSoft = Math.max(0, Math.round(visual.blur * 0.7));
+  const radiusSm =
+    visual.borderRadius > 0
+      ? Math.max(4, Math.round(visual.borderRadius * 0.67))
+      : 0;
   const panelRadius = Math.min(28, Math.round(visual.borderRadius * 1.5));
 
   const darkSurfacePercent = Math.round(visual.opacity * 100);
+  const darkChromePercent = Math.round(
+    Math.min(0.88, Math.max(0.62, visual.opacity + 0.55)) * 100,
+  );
   const darkSubmenuPercent = Math.round(
     Math.min(0.96, Math.max(0.75, visual.opacity + 0.65)) * 100,
   );
   const darkSurface = `color-mix(in srgb, var(--vscode-editorWidget-background, #282c34) ${darkSurfacePercent}%, transparent)`;
+  const darkChromeBg = `color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background, #1e1e1e)) ${darkChromePercent}%, transparent)`;
+  const darkStatusBarBg = `color-mix(in srgb, var(--vscode-statusBar-background, var(--vscode-sideBar-background, #1e1e1e)) ${darkChromePercent}%, transparent)`;
+  const darkActivityBarBg = `color-mix(in srgb, var(--vscode-activityBar-background, var(--vscode-sideBar-background, #1e1e1e)) ${darkChromePercent}%, transparent)`;
   const darkStickyBg =
     'color-mix(in srgb, var(--vscode-editorStickyScroll-background, var(--vscode-editor-background, #1e1e1e)) 88%, transparent)';
   const darkBorder =
@@ -52,10 +62,16 @@ export function buildCssVariables(
   const lightSurfacePercent = Math.round(
     Math.min(0.92, Math.max(visual.opacity, 0.45)) * 100,
   );
+  const lightChromePercent = Math.round(
+    Math.min(0.92, Math.max(0.75, visual.opacity + 0.6)) * 100,
+  );
   const lightSubmenuPercent = Math.round(
     Math.min(0.96, Math.max(0.82, visual.opacity + 0.65)) * 100,
   );
   const lightSurface = `color-mix(in srgb, var(--vscode-editorWidget-background, #f8fafc) ${lightSurfacePercent}%, transparent)`;
+  const lightChromeBg = `color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background, #f3f4f6)) ${lightChromePercent}%, transparent)`;
+  const lightStatusBarBg = `color-mix(in srgb, var(--vscode-statusBar-background, var(--vscode-sideBar-background, #f3f4f6)) ${lightChromePercent}%, transparent)`;
+  const lightActivityBarBg = `color-mix(in srgb, var(--vscode-activityBar-background, var(--vscode-sideBar-background, #f3f4f6)) ${lightChromePercent}%, transparent)`;
   const lightStickyBg =
     'color-mix(in srgb, var(--vscode-editorStickyScroll-background, var(--vscode-editor-background, #ffffff)) 92%, transparent)';
   const lightBorder =
@@ -68,11 +84,17 @@ export function buildCssVariables(
   const lightBrightness = Math.min(visual.brightness, 105);
 
   const hcBlackSurface = 'var(--vscode-editorWidget-background, #000000)';
+  const hcBlackChromeBg = 'var(--vscode-sideBar-background, #000000)';
+  const hcBlackStatusBarBg = 'var(--vscode-statusBar-background, #000000)';
+  const hcBlackActivityBarBg = 'var(--vscode-activityBar-background, #000000)';
   const hcBlackStickyBg = 'var(--vscode-editorStickyScroll-background, #000000)';
   const hcBlackSubmenuBg = 'var(--vscode-menu-background, #000000)';
   const hcBlackBorder = 'var(--vscode-contrastBorder, #6fc3df)';
 
   const hcLightSurface = 'var(--vscode-editorWidget-background, #ffffff)';
+  const hcLightChromeBg = 'var(--vscode-sideBar-background, #ffffff)';
+  const hcLightStatusBarBg = 'var(--vscode-statusBar-background, #ffffff)';
+  const hcLightActivityBarBg = 'var(--vscode-activityBar-background, #ffffff)';
   const hcLightStickyBg = 'var(--vscode-editorStickyScroll-background, #ffffff)';
   const hcLightSubmenuBg = 'var(--vscode-menu-background, #ffffff)';
   const hcLightBorder = 'var(--vscode-contrastBorder, #0f4a85)';
@@ -88,6 +110,8 @@ export function buildCssVariables(
     '  --teriri-backdrop: blur(var(--teriri-blur)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));',
     '  --teriri-backdrop-soft: blur(var(--teriri-blur-soft)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));',
     '  --teriri-backdrop-strong: blur(var(--teriri-blur-strong)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));',
+    '  --teriri-backdrop-elevated: var(--teriri-backdrop-strong);',
+    '  --teriri-backdrop-subtle: var(--teriri-backdrop-soft);',
     '  --teriri-overlay-border: 1px solid var(--teriri-border-color);',
     '  --teriri-overlay-shadow-elevated: 0 8px 28px var(--teriri-shadow-color);',
     '  --teriri-overlay-shadow-subtle: 0 4px 16px var(--teriri-shadow-color);',
@@ -102,18 +126,27 @@ export function buildCssVariables(
     `  --teriri-opacity: ${visual.opacity};`,
     `  --teriri-brightness: ${effectiveDefaultBrightness}%;`,
     `  --teriri-saturate: ${visual.saturate}%;`,
-    ...compositeVariableLines.slice(0, 3),
+    ...compositeVariableLines.slice(0, 5),
+    '  --teriri-space-xs: 4px;',
+    '  --teriri-space-sm: 6px;',
+    '  --teriri-space-md: 8px;',
+    '  --teriri-overlay-padding-compact: var(--teriri-space-xs) var(--teriri-space-sm);',
+    '  --teriri-overlay-padding: var(--teriri-space-sm) var(--teriri-space-md);',
     `  --teriri-radius: ${visual.borderRadius}px;`,
+    `  --teriri-radius-sm: ${radiusSm}px;`,
     `  --teriri-list-radius: ${visual.listRowBorderRadius}px;`,
     `  --teriri-panel-radius: ${panelRadius}px;`,
     '  --teriri-overlay-radius: var(--teriri-radius);',
-    ...compositeVariableLines.slice(3),
+    ...compositeVariableLines.slice(5),
     `  --teriri-duration-base: ${durationBase}ms;`,
     `  --teriri-duration-fast: ${durationFast}ms;`,
     `  --teriri-duration-quick: ${durationQuick}ms;`,
     `  --teriri-duration-slow: ${durationSlow}ms;`,
     `  --teriri-easing: ${easing};`,
     `  --teriri-surface-bg: ${useLightDefault ? lightSurface : darkSurface};`,
+    `  --teriri-chrome-bg: ${useLightDefault ? lightChromeBg : darkChromeBg};`,
+    `  --teriri-statusbar-bg: ${useLightDefault ? lightStatusBarBg : darkStatusBarBg};`,
+    `  --teriri-activitybar-bg: ${useLightDefault ? lightActivityBarBg : darkActivityBarBg};`,
     `  --teriri-sticky-bg: ${useLightDefault ? lightStickyBg : darkStickyBg};`,
     `  --teriri-border-color: ${useLightDefault ? lightBorder : darkBorder};`,
     `  --teriri-shadow-color: ${useLightDefault ? lightShadow : darkShadow};`,
@@ -136,6 +169,9 @@ export function buildCssVariables(
       '.monaco-workbench.vs, .monaco-workbench.hc-light {',
       `  --teriri-brightness: ${lightBrightness}%;`,
       `  --teriri-surface-bg: ${lightSurface};`,
+      `  --teriri-chrome-bg: ${lightChromeBg};`,
+      `  --teriri-statusbar-bg: ${lightStatusBarBg};`,
+      `  --teriri-activitybar-bg: ${lightActivityBarBg};`,
       `  --teriri-sticky-bg: ${lightStickyBg};`,
       `  --teriri-border-color: ${lightBorder};`,
       `  --teriri-shadow-color: ${lightShadow};`,
@@ -147,6 +183,9 @@ export function buildCssVariables(
       '.monaco-workbench.vs-dark, .monaco-workbench.hc-black {',
       `  --teriri-brightness: ${visual.brightness}%;`,
       `  --teriri-surface-bg: ${darkSurface};`,
+      `  --teriri-chrome-bg: ${darkChromeBg};`,
+      `  --teriri-statusbar-bg: ${darkStatusBarBg};`,
+      `  --teriri-activitybar-bg: ${darkActivityBarBg};`,
       `  --teriri-sticky-bg: ${darkStickyBg};`,
       `  --teriri-border-color: ${darkBorder};`,
       `  --teriri-shadow-color: ${darkShadow};`,
@@ -169,12 +208,17 @@ export function buildCssVariables(
     '  --teriri-brightness: 100%;',
     '  --teriri-saturate: 100%;',
     `  --teriri-surface-bg: ${hcBlackSurface};`,
+    `  --teriri-chrome-bg: ${hcBlackChromeBg};`,
+    `  --teriri-statusbar-bg: ${hcBlackStatusBarBg};`,
+    `  --teriri-activitybar-bg: ${hcBlackActivityBarBg};`,
     `  --teriri-sticky-bg: ${hcBlackStickyBg};`,
     `  --teriri-submenu-bg: ${hcBlackSubmenuBg};`,
     `  --teriri-border-color: ${hcBlackBorder};`,
     '  --teriri-backdrop: none;',
     '  --teriri-backdrop-soft: none;',
     '  --teriri-backdrop-strong: none;',
+    '  --teriri-backdrop-elevated: none;',
+    '  --teriri-backdrop-subtle: none;',
     '  --teriri-overlay-border: 1px solid var(--teriri-border-color);',
     '  --teriri-overlay-shadow-elevated: none;',
     '  --teriri-overlay-shadow-subtle: none;',
@@ -187,12 +231,17 @@ export function buildCssVariables(
     '  --teriri-brightness: 100%;',
     '  --teriri-saturate: 100%;',
     `  --teriri-surface-bg: ${hcLightSurface};`,
+    `  --teriri-chrome-bg: ${hcLightChromeBg};`,
+    `  --teriri-statusbar-bg: ${hcLightStatusBarBg};`,
+    `  --teriri-activitybar-bg: ${hcLightActivityBarBg};`,
     `  --teriri-sticky-bg: ${hcLightStickyBg};`,
     `  --teriri-submenu-bg: ${hcLightSubmenuBg};`,
     `  --teriri-border-color: ${hcLightBorder};`,
     '  --teriri-backdrop: none;',
     '  --teriri-backdrop-soft: none;',
     '  --teriri-backdrop-strong: none;',
+    '  --teriri-backdrop-elevated: none;',
+    '  --teriri-backdrop-subtle: none;',
     '  --teriri-overlay-border: 1px solid var(--teriri-border-color);',
     '  --teriri-overlay-shadow-elevated: none;',
     '  --teriri-overlay-shadow-subtle: none;',

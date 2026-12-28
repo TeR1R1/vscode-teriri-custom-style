@@ -19,7 +19,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'glassmorphism',
     configKey: 'modules.glassmorphism',
     label: '毛玻璃与背景透明',
-    description: '窗口透明容器、底色统一、面板顶部圆角与基础列表行圆角',
+    description: '窗口透明容器、底色统一、四向面板圆角与基础列表行圆角',
   },
   {
     key: 'sidebar',
@@ -54,8 +54,8 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
   {
     key: 'activityBar',
     configKey: 'modules.activityBar',
-    label: '左侧活动栏',
-    description: '活动栏图标过渡、微透明背景与选中高亮动效',
+    label: '活动栏',
+    description: '活动栏（左/右/顶/底布局）图标过渡、微透明背景、分隔边框与选中高亮动效',
   },
   {
     key: 'notifications',
