@@ -136,7 +136,6 @@ export class StyleService implements vscode.Disposable {
   public async previewGeneratedCss(): Promise<void> {
     const config = this.readConfig();
     const preview = buildPreviewCssDocument(config, {
-      assetsRoot: this.context.extensionPath,
       detectedColorTheme: this.detectColorThemeKind(),
     });
 
@@ -254,7 +253,6 @@ export class StyleService implements vscode.Disposable {
     }
 
     const generated = generateCss(config, {
-      assetsRoot: this.context.extensionPath,
       detectedColorTheme: this.detectColorThemeKind(),
     });
 

@@ -6,7 +6,6 @@ import {
   GeneratedCssResult,
   TeririStyleConfig,
 } from '../types';
-import { resolveAssetsRoot } from './legacyAssets';
 import {
   buildActivityBarModule,
   buildCommandPaletteModule,
@@ -51,7 +50,6 @@ export function generateCss(
     };
   }
 
-  const assetsRoot = resolveAssetsRoot(options.assetsRoot);
   const chunks: string[] = [];
   const enabledModules: string[] = [];
   const warnings: string[] = [];
@@ -63,7 +61,7 @@ export function generateCss(
   }
 
   if (config.modules.glassmorphism) {
-    chunks.push(buildGlassmorphismModule(config, assetsRoot));
+    chunks.push(buildGlassmorphismModule(config));
     enabledModules.push('glassmorphism');
   }
 
@@ -78,7 +76,7 @@ export function generateCss(
   }
 
   if (config.modules.tabs) {
-    chunks.push(buildTabsModule(config, assetsRoot));
+    chunks.push(buildTabsModule(config));
     enabledModules.push('tabs');
   }
 
@@ -108,12 +106,12 @@ export function generateCss(
   }
 
   if (config.modules.scrollbar) {
-    chunks.push(buildScrollbarModule(config, assetsRoot));
+    chunks.push(buildScrollbarModule(config));
     enabledModules.push('scrollbar');
   }
 
   if (config.modules.windowTransition) {
-    const windowTransitionCss = buildWindowTransitionModule(config, assetsRoot);
+    const windowTransitionCss = buildWindowTransitionModule(config);
     if (windowTransitionCss) {
       chunks.push(windowTransitionCss);
       enabledModules.push('windowTransition');
@@ -133,7 +131,7 @@ export function generateCss(
   }
 
   if (config.motion.enabled && config.motion.respectReducedMotion) {
-    chunks.push(buildReducedMotionRule());
+    chunks.push(buildReducedMotionRule(config));
   }
 
   if (config.customCssPath) {

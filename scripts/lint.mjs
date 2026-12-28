@@ -6,14 +6,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
 
-const RUNTIME_CSS_FILES = [
-  'Style/Active/index.css',
-  'Animate/Active/index.css',
-  'Animate/Misc/index.css',
-  'Animate/Scrolling/index.css',
-  'Animate/Tabs/index-flip.css',
-  'Animate/Tabs/index-scale.css',
-  'Animate/Tabs/index-slide.css',
+const FORBIDDEN_LEGACY_PATHS = [
+  'Style',
+  'Animate',
+  'src/styles/legacyAssets.ts',
 ];
 
 function collectTsFiles(dir) {
@@ -30,98 +26,6 @@ function collectTsFiles(dir) {
     }
   }
   return results;
-}
-
-/**
- * 检查 CSS 文本的基础语法配平与常见异常（注释、引号、大括号、圆括号、非法关键字）。
- */
-function checkCssSyntax(css, label) {
-  const issues = [];
-  let braceDepth = 0;
-  let parenDepth = 0;
-  let inComment = false;
-  let quoteChar = null;
-  let stripped = '';
-
-  for (let i = 0; i < css.length; i += 1) {
-    const ch = css[i];
-    const next = css[i + 1];
-
-    if (inComment) {
-      if (ch === '*' && next === '/') {
-        inComment = false;
-        i += 1;
-      }
-      continue;
-    }
-
-    if (quoteChar) {
-      if (ch === '\\') {
-        i += 1;
-        continue;
-      }
-      if (ch === quoteChar) {
-        quoteChar = null;
-      }
-      continue;
-    }
-
-    if (ch === '/' && next === '*') {
-      inComment = true;
-      i += 1;
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      quoteChar = ch;
-      continue;
-    }
-
-    stripped += ch;
-
-    if (ch === '{') {
-      braceDepth += 1;
-    } else if (ch === '}') {
-      braceDepth -= 1;
-      if (braceDepth < 0) {
-        issues.push(`${label}：检测到多余的右大括号 "}"`);
-        braceDepth = 0;
-      }
-    } else if (ch === '(') {
-      parenDepth += 1;
-    } else if (ch === ')') {
-      parenDepth -= 1;
-      if (parenDepth < 0) {
-        issues.push(`${label}：检测到多余的右圆括号 ")"`);
-        parenDepth = 0;
-      }
-    }
-  }
-
-  if (inComment) {
-    issues.push(`${label}：存在未闭合的 CSS 块注释 /* ... */`);
-  }
-  if (quoteChar) {
-    issues.push(`${label}：存在未闭合的引号 ${quoteChar}`);
-  }
-  if (braceDepth !== 0) {
-    issues.push(`${label}：大括号 "{}" 未配平（净深度 ${braceDepth}）`);
-  }
-  if (parenDepth !== 0) {
-    issues.push(`${label}：圆括号 "()" 未配平（净深度 ${parenDepth}）`);
-  }
-
-  if (/\b(?:undefined|NaN)\b/.test(stripped)) {
-    issues.push(`${label}：包含非法值 undefined 或 NaN`);
-  }
-  if (/<\/style/i.test(css)) {
-    issues.push(`${label}：包含可能导致注入逃逸的 </style> 标签`);
-  }
-  if (/;\s*;/.test(stripped)) {
-    issues.push(`${label}：存在连续空分号声明 ";;"`);
-  }
-
-  return issues;
 }
 
 /**
@@ -222,15 +126,12 @@ function main() {
     });
   }
 
-  // 2. 检查运行时静态 CSS 资产语法与配平
-  for (const relCss of RUNTIME_CSS_FILES) {
-    const fullPath = path.join(repoRoot, relCss);
-    if (!fs.existsSync(fullPath)) {
-      errors.push(`缺失必需的运行时 CSS 资产：${relCss}`);
-      continue;
+  // 2. 检查仓库无遗留废弃 CSS 资产目录或旧正则加载器
+  for (const relPath of FORBIDDEN_LEGACY_PATHS) {
+    const fullPath = path.join(repoRoot, relPath);
+    if (fs.existsSync(fullPath)) {
+      errors.push(`不应保留已废弃的遗留样式资产或加载器：${relPath}`);
     }
-    const content = fs.readFileSync(fullPath, 'utf8');
-    errors.push(...checkCssSyntax(content, relCss));
   }
 
   // 3. 检查 package.json 配置项作用域与基本结构
@@ -260,7 +161,7 @@ function main() {
   }
 
   console.log(
-    `静态检查通过：已校验 ${tsFiles.length} 个 TypeScript 文件、${RUNTIME_CSS_FILES.length} 个运行时 CSS 资产与 package.json 配置规范。`,
+    `静态检查通过：已校验 ${tsFiles.length} 个 TypeScript 文件、零遗留废弃 CSS 资产与 package.json 配置规范。`,
   );
 }
 

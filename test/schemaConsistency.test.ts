@@ -6,7 +6,8 @@ import { CONFIG_SECTION } from '../src/constants';
 import { DEFAULT_CONFIG } from '../src/config/defaults';
 import { createMapConfigReader, parseConfig } from '../src/config/parser';
 import { flattenConfig } from '../src/config/presets';
-import { resolveAssetsRoot } from '../src/styles/legacyAssets';
+
+const REPO_ROOT = path.resolve(__dirname, '../..');
 
 interface PackageJsonPropertySchema {
   type?: string;
@@ -23,8 +24,7 @@ interface PackageJsonConfigGroup {
 }
 
 function loadPackageConfigSchemas(): Record<string, PackageJsonPropertySchema> {
-  const repoRoot = resolveAssetsRoot();
-  const pkgPath = path.join(repoRoot, 'package.json');
+  const pkgPath = path.join(REPO_ROOT, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
     contributes: { configuration: PackageJsonConfigGroup[] };
   };

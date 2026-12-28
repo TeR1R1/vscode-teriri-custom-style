@@ -274,6 +274,14 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
           motion: { ...DEFAULT_CONFIG.motion, enabled: false },
         },
       },
+      {
+        label: '静态无动效 + 彩虹光标（motion.enabled=false, cursor.style=rainbow）',
+        config: {
+          ...DEFAULT_CONFIG,
+          motion: { ...DEFAULT_CONFIG.motion, enabled: false },
+          cursor: { ...DEFAULT_CONFIG.cursor, style: 'rainbow', glow: true },
+        },
+      },
     ];
 
     for (const item of cases) {
@@ -281,6 +289,14 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       const stripped = assertCssStructureBalanced(css, item.label);
       const defined = extractKeyframesBlocks(stripped);
       const referenced = extractReferencedAnimations(stripped);
+
+      if (!item.config.motion.enabled) {
+        assert.equal(
+          defined.size,
+          0,
+          `${item.label} 关闭动效后不应输出任何 @keyframes（实际：${[...defined.keys()].join(', ')}）`,
+        );
+      }
 
       for (const ref of referenced) {
         assert.ok(defined.has(ref), `${item.label} 引用了未定义的 @keyframes：${ref}`);
