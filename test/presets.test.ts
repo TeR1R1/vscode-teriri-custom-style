@@ -80,7 +80,9 @@ describe('预设方案与模块元数据（config/presets）', () => {
     assert.ok(!keys.includes('workbenchHtmlPath'));
   });
 
-  it('balanced 与 ultra-glass 预设应默认关闭 windowTransition，vivid-classic 应开启 windowTransition 与侧边栏 Emoji', () => {
+  it('balanced 与 ultra-glass 预设应默认关闭 windowTransition，vivid-classic 应开启 windowTransition、侧边栏 Emoji 与彩虹光晕光标', () => {
+    assert.equal(detectMatchingPreset(DEFAULT_CONFIG)?.id, 'balanced');
+
     const balanced = getPresetById('balanced');
     const ultraGlass = getPresetById('ultra-glass');
     const vividClassic = getPresetById('vivid-classic');
@@ -92,9 +94,15 @@ describe('预设方案与模块元数据（config/presets）', () => {
 
     assert.equal(balancedConfig.modules.windowTransition, false);
     assert.equal(balancedConfig.sidebar.showEmojiIndicator, false);
+    assert.equal(balancedConfig.cursor.style, 'solid');
+    assert.equal(balancedConfig.cursor.width, 2);
+    assert.equal(balancedConfig.cursor.glow, false);
     assert.equal(ultraGlassConfig.modules.windowTransition, false);
     assert.equal(ultraGlassConfig.sidebar.showEmojiIndicator, false);
     assert.equal(vividConfig.modules.windowTransition, true);
     assert.equal(vividConfig.sidebar.showEmojiIndicator, true);
+    assert.equal(vividConfig.cursor.style, 'rainbow');
+    assert.equal(vividConfig.cursor.width, 4);
+    assert.equal(vividConfig.cursor.glow, true);
   });
 });

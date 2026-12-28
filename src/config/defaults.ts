@@ -50,14 +50,14 @@ export const DEFAULT_CONFIG: TeririStyleConfig = {
     mode: 'auto',
   },
   cursor: {
-    style: 'rainbow',
-    width: 3,
-    glow: true,
+    style: 'solid',
+    width: 2,
+    glow: false,
     color: '#00e5ff',
   },
   typography: {
     uiFontFamily: '',
-    hoverFontFamily: '"JetBrains Mono", "霞鹜文楷等宽", monospace',
+    hoverFontFamily: '',
     keywordHighlightSelector: 'span.mtk8',
   },
   sidebar: {

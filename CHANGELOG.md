@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### 稳定性与可读性修复（P1）
+
+- **升级后备份还原保护与起止标记顺序校验**
+  - 修正 `isHtmlPatched` 使用 `indexOf` 严格校验结束标记位于开始标记之后，避免倒序或畸形标记误判。
+  - 调整 `restoreFile` 在写回备份前先读取目标文件并校验注入状态：当目标文件已为纯净状态（如 VS Code 自动升级替换后的新版 `workbench.html`）时，禁止用旧版 `.teriri-backup` 覆写宿主文件，仅清理陈旧备份与持久化路径记录并返回 `noop`（覆盖手动禁用与卸载钩子 `cleanupAllInjectedFiles`）。
+- **重载提示与错误弹窗非阻塞派发**
+  - 新增可注入依赖的非阻塞重载策略派发器（`src/services/reloadStrategy.ts`）：`auto` 模式非阻塞提示并立即触发 `workbench.action.reloadWindow`；`none` 模式非阻塞提示并立即返回；`prompt` 模式非阻塞弹出带操作按钮的通知并通过状态位实现并发去重（在 `finally` 可靠复位并捕获异常避免未处理拒绝）。
+  - 解除 `StyleService` 中 `applyCurrentStyle`、`disableAndRestore` 与 `executePendingAutoSync`（含 `noop` 通知与 `reportError`）对 `DebouncedTaskRunner` 运行锁的阻塞。
+- **复合 CSS 变量在 `.monaco-workbench` 作用域实时求值**
+  - 在保留 `:root` 兜底的同时，于 `.monaco-workbench` 作用域同步重声明 6 个复合变量（`--teriri-backdrop`、`--teriri-backdrop-soft`、`--teriri-backdrop-strong`、`--teriri-overlay-border`、`--teriri-overlay-shadow-elevated`、`--teriri-overlay-shadow-subtle`），确保在 `auto` / `dark` / `light` 模式下切换主题类（`.vs`、`.vs-dark`、`.hc-black`、`.hc-light`）时同元素实时重算。
+- **收敛默认视觉装饰并补全浅色与高对比度主题可读性防护**
+  - 将默认配置、`package.json` 与 `balanced` 预设光标默认值收敛为 `style: 'solid'`、`width: 2`、`glow: false`（`vivid-classic` 预设继续保留彩虹流光与光晕），并收敛 `cursor.glow` 开启时的伪元素光晕强度。
+  - 将 `typography.hoverFontFamily` 默认值置为空字符串 `""` 以继承 VS Code 原生字体，非法输入经清洗后安全回退为空字符串。
+  - 移除 `div.view-lines.monaco-mouse-cursor-text` 编辑区外阴影；引入主题感知文字发光变量 `--teriri-text-shadow-active`（深色收敛为 `6px` 柔和发光、浅色设为 `none`），替换共享关键帧中的 `0 0 20px` 持久阴影。
+  - 在 `auto` / `dark` / `light` 三种模式下均同时输出 `.monaco-workbench.hc-black` 与 `.monaco-workbench.hc-light` 高对比度双向无障碍防护：采用不透明原生背景、归零模糊与投影、直接覆写复合变量为 `none`、保留 `--vscode-contrastBorder` 边框并在高对比度主题下隐藏光标光晕。
+
 ### 新增功能（P2）
 
 - **CSS 实时预览诊断命令（`teririStyle.previewCss`）**

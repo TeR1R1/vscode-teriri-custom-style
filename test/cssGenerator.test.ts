@@ -176,7 +176,9 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(result.css, /<\/style/i);
     assert.match(result.css, /background:\s*#00e5ff !important;/);
     assert.match(result.css, /span\.mtk8 \{/);
-    assert.match(result.css, /"JetBrains Mono", "霞鹜文楷等宽", monospace/);
+    // 非法 hoverFontFamily 清洗后回退为空字符串，不输出硬编码字体
+    assert.doesNotMatch(result.css, /JetBrains Mono/);
+    assert.doesNotMatch(result.css, /\.monaco-hover:not\(\.hidden\) \{[^}]*font-family:/);
   });
 
   it('三套标签页动效应在原生 .tabs-container > .tab 上生效，且补全 .moveLeft 绑定并清理冗余关键帧', () => {
@@ -279,12 +281,98 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(autoResult.css, /--teriri-overlay-shadow-elevated:/);
     assert.match(autoResult.css, /--teriri-overlay-shadow-subtle:/);
 
-    // 强制浅色模式下 :root 亮度同样收敛
+    // 强制浅色模式下 :root 亮度同样收敛且文字发光为 none
     const lightConfig = parseConfig(
       createMapConfigReader({ 'theme.mode': 'light', 'visual.brightness': 140 }),
     );
     const lightResult = generateCss(lightConfig, { assetsRoot: REPO_ROOT });
     assert.match(lightResult.css, /--teriri-brightness:\s*105%;/);
+    assert.match(lightResult.css, /--teriri-text-shadow-active:\s*none;/);
+  });
+
+  it('.monaco-workbench 作用域应在 auto/dark/light 三种模式下同步重声明 6 个复合变量', () => {
+    const compositeVars = [
+      '--teriri-backdrop:',
+      '--teriri-backdrop-soft:',
+      '--teriri-backdrop-strong:',
+      '--teriri-overlay-border:',
+      '--teriri-overlay-shadow-elevated:',
+      '--teriri-overlay-shadow-subtle:',
+    ];
+
+    for (const mode of ['auto', 'dark', 'light'] as const) {
+      const config = parseConfig(createMapConfigReader({ 'theme.mode': mode }));
+      const result = generateCss(config, { assetsRoot: REPO_ROOT });
+      const workbenchBlockMatch = result.css.match(/\.monaco-workbench \{\n([\s\S]*?)\n\}/);
+      assert.ok(workbenchBlockMatch, `theme.mode=${mode} 应包含 .monaco-workbench 复合变量块`);
+      const blockBody = workbenchBlockMatch[1];
+      for (const variableName of compositeVars) {
+        assert.ok(
+          blockBody.includes(variableName),
+          `theme.mode=${mode} 的 .monaco-workbench 块应重声明 ${variableName}`,
+        );
+      }
+    }
+  });
+
+  it('默认配置应收敛视觉装饰（无彩虹光标、无光晕、无编辑区外阴影、无硬编码悬停字体且无 20px 文本阴影），高对比度双向防护在全模式生效', () => {
+    const defaultConfig = parseConfig(createMapConfigReader({}));
+    const defaultResult = generateCss(defaultConfig, { assetsRoot: REPO_ROOT });
+
+    // 默认配置收敛检查
+    assert.doesNotMatch(defaultResult.css, /teririRainbowCursor/);
+    assert.doesNotMatch(defaultResult.css, /div\.cursor::after/);
+    assert.doesNotMatch(defaultResult.css, /div\.view-lines\.monaco-mouse-cursor-text/);
+    assert.doesNotMatch(defaultResult.css, /\.monaco-hover:not\(\.hidden\) \{[^}]*font-family:/);
+    assert.doesNotMatch(defaultResult.css, /0 0 20px/);
+    assert.match(defaultResult.css, /width:\s*2px !important;/);
+    assert.match(defaultResult.css, /text-shadow:\s*var\(--teriri-text-shadow-active\);/);
+    assert.match(
+      defaultResult.css,
+      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-text-shadow-active:\s*none;/,
+    );
+
+    // 主动开启 cursor.glow 时收敛光晕强度并在高对比度主题中隐藏
+    const glowConfig = parseConfig(
+      createMapConfigReader({
+        'cursor.style': 'rainbow',
+        'cursor.width': 4,
+        'cursor.glow': true,
+      }),
+    );
+    const glowResult = generateCss(glowConfig, { assetsRoot: REPO_ROOT });
+    assert.match(glowResult.css, /teririRainbowCursor/);
+    assert.match(glowResult.css, /div\.cursor::after/);
+    assert.doesNotMatch(glowResult.css, /brightness\(180%\)/);
+    assert.match(
+      glowResult.css,
+      /\.monaco-workbench\.hc-black div\.cursor::after,\n\.monaco-workbench\.hc-light div\.cursor::after \{\n  display: none !important;\n\}/,
+    );
+
+    // auto / dark / light 三种模式下均同时输出 hc-black 与 hc-light 完整无障碍防护块
+    for (const mode of ['auto', 'dark', 'light'] as const) {
+      const modeConfig = parseConfig(createMapConfigReader({ 'theme.mode': mode }));
+      const modeResult = generateCss(modeConfig, { assetsRoot: REPO_ROOT });
+
+      for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
+        const blockMatch = modeResult.css.match(
+          new RegExp(`^${selector} \\{\\n([\\s\\S]*?)\\n\\}`, 'm'),
+        );
+        assert.ok(blockMatch, `theme.mode=${mode} 应包含 ${selector} 防护块`);
+        const body = blockMatch[1];
+        assert.doesNotMatch(body, /color-mix\(/);
+        assert.match(body, /--teriri-blur:\s*0px;/);
+        assert.match(body, /--teriri-brightness:\s*100%;/);
+        assert.match(body, /--teriri-saturate:\s*100%;/);
+        assert.match(body, /--teriri-backdrop:\s*none;/);
+        assert.match(body, /--teriri-backdrop-soft:\s*none;/);
+        assert.match(body, /--teriri-backdrop-strong:\s*none;/);
+        assert.match(body, /--teriri-overlay-shadow-elevated:\s*none;/);
+        assert.match(body, /--teriri-overlay-shadow-subtle:\s*none;/);
+        assert.match(body, /--teriri-text-shadow-active:\s*none;/);
+        assert.match(body, /--teriri-overlay-border:\s*1px solid var\(--teriri-border-color\);/);
+      }
+    }
   });
 
   it('侧边栏 Emoji 指示图标应默认关闭，开启 sidebar.showEmojiIndicator 后恢复输出', () => {

@@ -145,7 +145,9 @@ export function applyCssToFile(
 
 /**
  * 将目标 workbench.html 还原为注入前的原始状态，并清理备份文件。
- * 即使备份文件缺失，也会通过起止注释标记彻底清除注入区块。
+ * - 还原前先校验目标文件是否仍含有效注入标记：若目标文件已为纯净状态（如 VS Code 自动升级覆盖后的新版文件），
+ *   禁止用陈旧备份覆写目标文件，仅清理陈旧备份与持久化路径记录并返回 noop；
+ * - 若目标文件仍处于已注入状态，优先从备份还原，备份缺失时通过起止注释标记彻底清除注入区块。
  */
 export function restoreFile(
   targetPath: string,
@@ -154,6 +156,31 @@ export function restoreFile(
   const platform = options.platform ?? process.platform;
   const stateFilePath = options.stateFilePath ?? DEFAULT_STATE_FILE_PATH;
   const backupPath = getBackupPath(targetPath);
+
+  let currentContent: string;
+  try {
+    currentContent = fs.readFileSync(targetPath, 'utf8');
+  } catch (error) {
+    throw classifyFsError(error, targetPath, platform);
+  }
+
+  // 目标文件已是纯净状态（例如编辑器自动升级替换后的新版文件），禁止用旧备份覆写
+  if (!isHtmlPatched(currentContent)) {
+    if (fs.existsSync(backupPath)) {
+      try {
+        fs.unlinkSync(backupPath);
+      } catch {
+        // 陈旧备份删除失败不影响主文件保持纯净与状态清理
+      }
+    }
+    forgetInjectedPath(targetPath, stateFilePath);
+    return {
+      action: 'noop',
+      targetPath,
+      backupPath,
+      backupCreated: false,
+    };
+  }
 
   const hasBackup = fs.existsSync(backupPath);
 
@@ -192,14 +219,7 @@ export function restoreFile(
     };
   }
 
-  // 无备份文件时，直接检查主文件并剥离标记区块
-  let currentContent: string;
-  try {
-    currentContent = fs.readFileSync(targetPath, 'utf8');
-  } catch (error) {
-    throw classifyFsError(error, targetPath, platform);
-  }
-
+  // 无备份文件时，直接剥离当前目标文件中的注入区块
   const { html: cleanedHtml, removed } = removeCssFromHtml(currentContent);
   if (!removed) {
     forgetInjectedPath(targetPath, stateFilePath);

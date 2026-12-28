@@ -31,13 +31,19 @@ export function buildInjectedBlock(css: string): string {
 }
 
 /**
- * 判断 HTML 内容中是否已存在 Teriri Custom Style 注入标记。
+ * 判断 HTML 内容中是否已存在有效的 Teriri Custom Style 起止注入标记
+ * （严格要求结束标记位于开始标记之后，避免倒序或畸形标记误判）。
  */
 export function isHtmlPatched(html: string): boolean {
-  return (
-    html.includes(INJECTION_MARKERS.start) &&
-    html.includes(INJECTION_MARKERS.end)
+  const startIndex = html.indexOf(INJECTION_MARKERS.start);
+  if (startIndex < 0) {
+    return false;
+  }
+  const endIndex = html.indexOf(
+    INJECTION_MARKERS.end,
+    startIndex + INJECTION_MARKERS.start.length,
   );
+  return endIndex >= 0;
 }
 
 /**

@@ -7,6 +7,10 @@ describe('配置解析器（config/parser）', () => {
   it('空配置应完整回退到默认值', () => {
     const config = parseConfig(createMapConfigReader({}));
     assert.deepEqual(config, DEFAULT_CONFIG);
+    assert.equal(config.cursor.style, 'solid');
+    assert.equal(config.cursor.width, 2);
+    assert.equal(config.cursor.glow, false);
+    assert.equal(config.typography.hoverFontFamily, '');
   });
 
   it('应正确解析扁平与嵌套形式的有效配置项', () => {
