@@ -1,11 +1,21 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { MODULE_METADATA } from '../config/presets';
 import {
+  ExtraStyleSection,
   GenerateCssOptions,
   GeneratedCssResult,
+  ModuleToggleConfig,
   TeririStyleConfig,
 } from '../types';
+import {
+  BRAND_FULL_NAME,
+  EXTRA_SECTION_LABELS,
+  formatModuleCount,
+  formatToggleStatus,
+  MODULE_LABEL_MAP,
+} from '../ui/copy';
 import {
   buildActivityBarModule,
   buildAuxiliaryBarModule,
@@ -50,12 +60,14 @@ export function generateCss(
     return {
       css: '',
       enabledModules: [],
+      extraSections: [],
       warnings: [],
     };
   }
 
   const chunks: string[] = [];
-  const enabledModules: string[] = [];
+  const enabledModules: Array<keyof ModuleToggleConfig> = [];
+  const extraSections: ExtraStyleSection[] = [];
   const warnings: string[] = [];
 
   chunks.push(buildCssVariables(config, options.detectedColorTheme));
@@ -140,13 +152,13 @@ export function generateCss(
   const cursorCss = buildCursorModule(config);
   if (cursorCss) {
     chunks.push(cursorCss);
-    enabledModules.push('cursor');
+    extraSections.push('cursor');
   }
 
   const typographyCss = buildTypographyModule(config);
   if (typographyCss) {
     chunks.push(typographyCss);
-    enabledModules.push('typography');
+    extraSections.push('typography');
   }
 
   if (config.motion.enabled && config.motion.respectReducedMotion) {
@@ -161,7 +173,7 @@ export function generateCss(
         chunks.push(
           `/* === 外部自定义 CSS (${resolvedCustomPath}) === */\n${fileContent}`,
         );
-        enabledModules.push('customCssFile');
+        extraSections.push('customCssFile');
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -173,12 +185,13 @@ export function generateCss(
 
   if (config.customCss.trim()) {
     chunks.push(`/* === 用户自定义 CSS 片段 === */\n${config.customCss.trim()}`);
-    enabledModules.push('customCssInline');
+    extraSections.push('customCssInline');
   }
 
   return {
     css: chunks.filter(Boolean).join('\n\n'),
     enabledModules,
+    extraSections,
     warnings,
   };
 }
@@ -205,15 +218,24 @@ export function buildPreviewCssDocument(
       : config.theme.mode;
   const modulesLine =
     generated.enabledModules.length > 0
-      ? generated.enabledModules.join(', ')
+      ? generated.enabledModules.map((key) => MODULE_LABEL_MAP[key]).join('、')
       : '无';
+  const extraSectionsLine =
+    generated.extraSections.length > 0
+      ? generated.extraSections.map((key) => EXTRA_SECTION_LABELS[key]).join('、')
+      : '无';
+  const moduleCountText = formatModuleCount(
+    generated.enabledModules.length,
+    MODULE_METADATA.length,
+  );
 
   const headerLines = [
     '/* ============================================================================',
-    ' * Teriri Custom Style — 当前生成的 CSS 预览（仅预览，未修改 workbench.html）',
-    ` * 全局开关：${config.enabled ? '已启用' : '已禁用'}`,
+    ` * ${BRAND_FULL_NAME} — 当前生成的 CSS 预览（仅预览，未修改 workbench.html）`,
+    ` * 全局开关：${formatToggleStatus(config.enabled)}`,
     ` * 主题适配：${themeLine}`,
-    ` * 已启用模块（${generated.enabledModules.length}）：${modulesLine}`,
+    ` * 已启用模块（${moduleCountText}）：${modulesLine}`,
+    ` * 附加样式分段（${generated.extraSections.length}）：${extraSectionsLine}`,
   ];
 
   if (generated.warnings.length > 0) {
@@ -231,7 +253,7 @@ export function buildPreviewCssDocument(
 
   const body = config.enabled
     ? generated.css
-    : '/* 当前全局总开关 teririStyle.enabled 为关闭状态，实际应用时不会向 workbench.html 注入任何样式。 */';
+    : '/* 当前全局总开关为已禁用状态，实际应用时不会向 workbench.html 注入任何样式。 */';
 
   return {
     ...generated,

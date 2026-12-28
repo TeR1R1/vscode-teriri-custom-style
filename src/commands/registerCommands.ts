@@ -20,7 +20,7 @@ export function registerCommands(
   const register = (
     commandId: string,
     operationName: string,
-    handler: () => Promise<void>,
+    handler: () => Promise<unknown>,
   ): vscode.Disposable =>
     vscode.commands.registerCommand(commandId, async () => {
       try {

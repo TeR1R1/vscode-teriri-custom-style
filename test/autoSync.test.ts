@@ -12,7 +12,10 @@ import {
   RELOAD_NOW_BUTTON,
   ReloadStrategyDispatcher,
 } from '../src/services/reloadStrategy';
-import { buildStatusBarViewModel } from '../src/ui/statusBarModel';
+import {
+  buildStatusBarViewModel,
+  getStatusBarBackgroundToken,
+} from '../src/ui/statusBarModel';
 
 function createMockEvent(changedSections: string[]): ConfigChangeChecker {
   return {
@@ -175,7 +178,7 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     );
   });
 
-  it('buildStatusBarViewModel 应正确反映已启用、未注入、已禁用、待重载与显隐状态', () => {
+  it('buildStatusBarViewModel 应正确反映已启用、未注入、路径异常、已禁用、待重载、背景色与显隐状态', () => {
     const enabledVm = buildStatusBarViewModel({
       config: DEFAULT_CONFIG,
       snapshot: {
@@ -189,9 +192,11 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     });
     assert.equal(enabledVm.visible, true);
     assert.equal(enabledVm.state, 'enabled');
-    assert.match(enabledVm.text, /已启用/);
-    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('13 / 14')));
+    assert.equal(enabledVm.text, '$(sparkle) Teriri 样式 · 已启用');
+    assert.equal(getStatusBarBackgroundToken(enabledVm.state), undefined);
+    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('13/14')));
     assert.ok(enabledVm.tooltipLines.some((line) => line.includes('已注入（workbench.esm.html）')));
+    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('配置自动联动：已启用')));
 
     const notInjectedResolvedVm = buildStatusBarViewModel({
       config: DEFAULT_CONFIG,
@@ -206,12 +211,16 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     });
     assert.equal(notInjectedResolvedVm.visible, true);
     assert.equal(notInjectedResolvedVm.state, 'notInjected');
-    assert.equal(notInjectedResolvedVm.text, '$(warning) Teriri: 未注入');
+    assert.equal(notInjectedResolvedVm.text, '$(warning) Teriri 样式 · 未注入');
+    assert.equal(
+      getStatusBarBackgroundToken(notInjectedResolvedVm.state),
+      'statusBarItem.warningBackground',
+    );
     assert.ok(
-      notInjectedResolvedVm.tooltipLines.some((line) => line.includes('尚未注入')),
+      notInjectedResolvedVm.tooltipLines.some((line) => line.includes('未注入')),
     );
 
-    const notInjectedUnresolvedVm = buildStatusBarViewModel({
+    const pathErrorVm = buildStatusBarViewModel({
       config: DEFAULT_CONFIG,
       snapshot: {
         resolved: false,
@@ -221,10 +230,14 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
       },
       pendingReload: false,
     });
-    assert.equal(notInjectedUnresolvedVm.state, 'notInjected');
-    assert.equal(notInjectedUnresolvedVm.text, '$(warning) Teriri: 未注入');
+    assert.equal(pathErrorVm.state, 'error');
+    assert.equal(pathErrorVm.text, '$(error) Teriri 样式 · 路径异常');
+    assert.equal(
+      getStatusBarBackgroundToken(pathErrorVm.state),
+      'statusBarItem.errorBackground',
+    );
     assert.ok(
-      notInjectedUnresolvedVm.tooltipLines.some((line) =>
+      pathErrorVm.tooltipLines.some((line) =>
         line.includes('未探测到 workbench.html'),
       ),
     );
@@ -241,7 +254,11 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
       pendingReload: true,
     });
     assert.equal(pendingVm.state, 'pendingReload');
-    assert.match(pendingVm.text, /待重载/);
+    assert.equal(pendingVm.text, '$(refresh) Teriri 样式 · 待重载');
+    assert.equal(
+      getStatusBarBackgroundToken(pendingVm.state),
+      'statusBarItem.warningBackground',
+    );
 
     const disabledHiddenVm = buildStatusBarViewModel({
       config: {
@@ -259,7 +276,8 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     });
     assert.equal(disabledHiddenVm.visible, false);
     assert.equal(disabledHiddenVm.state, 'disabled');
-    assert.match(disabledHiddenVm.text, /已禁用/);
+    assert.equal(disabledHiddenVm.text, '$(circle-slash) Teriri 样式 · 已禁用');
+    assert.equal(getStatusBarBackgroundToken(disabledHiddenVm.state), undefined);
   });
 
   it('prompt 模式下通知未决期间不得阻塞 DebouncedTaskRunner 后续配置同步，且并发同步不重复弹窗', async () => {

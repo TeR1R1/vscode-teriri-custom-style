@@ -25,6 +25,7 @@ describe('样式生成器（styles/generator）', () => {
     const result = generateCss(config, { assetsRoot: REPO_ROOT });
     assert.equal(result.css, '');
     assert.deepEqual(result.enabledModules, []);
+    assert.deepEqual(result.extraSections, []);
     assert.deepEqual(result.warnings, []);
   });
 
@@ -50,7 +51,8 @@ describe('样式生成器（styles/generator）', () => {
     assert.ok(result.enabledModules.includes('glassmorphism'));
     assert.ok(result.enabledModules.includes('tabs'));
     assert.ok(!result.enabledModules.includes('windowTransition'));
-    assert.ok(result.enabledModules.includes('cursor'));
+    assert.equal(result.enabledModules.length, 13);
+    assert.deepEqual(result.extraSections, ['cursor']);
   });
 
   it('按模块关闭开关时应精确剔除对应模块样式', () => {
@@ -69,7 +71,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.ok(!result.enabledModules.includes('notifications'));
     assert.ok(!result.enabledModules.includes('menus'));
     assert.ok(!result.enabledModules.includes('windowTransition'));
-    assert.ok(!result.enabledModules.includes('cursor'));
+    assert.ok(!result.extraSections.includes('cursor'));
     assert.doesNotMatch(result.css, /模块：侧边栏与资源管理器/);
     assert.doesNotMatch(result.css, /模块：通知中心/);
     assert.doesNotMatch(result.css, /模块：菜单与上下文浮层/);
@@ -417,7 +419,8 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(preview.content, /仅预览，未修改 workbench\.html/);
     assert.match(preview.content, /全局开关：已启用/);
     assert.match(preview.content, /主题适配：auto（当前探测：light）/);
-    assert.match(preview.content, /已启用模块（\d+）：.*glassmorphism/);
+    assert.match(preview.content, /已启用模块（13\/14）：.*毛玻璃与背景透明/);
+    assert.match(preview.content, /附加样式分段（2）：光标样式、内联自定义 CSS 片段/);
     assert.match(preview.content, /告警提示：无/);
     assert.match(preview.content, /\.preview-check \{ outline: 1px solid cyan; \}/);
     assert.equal(preview.warnings.length, 0);
@@ -428,11 +431,13 @@ describe('样式生成器（styles/generator）', () => {
       detectedColorTheme: 'dark',
     });
     assert.match(disabledPreview.content, /全局开关：已禁用/);
-    assert.match(disabledPreview.content, /已启用模块（0）：无/);
+    assert.match(disabledPreview.content, /已启用模块（0\/14）：无/);
+    assert.match(disabledPreview.content, /附加样式分段（0）：无/);
     assert.match(
       disabledPreview.content,
-      /当前全局总开关 teririStyle\.enabled 为关闭状态/,
+      /当前全局总开关为已禁用状态/,
     );
+    assert.doesNotMatch(disabledPreview.content, /teririStyle\.enabled/);
     assert.equal(disabledPreview.css, '');
 
     const missingFileConfig = parseConfig(

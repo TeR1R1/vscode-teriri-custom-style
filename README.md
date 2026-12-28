@@ -23,13 +23,13 @@
   - 内置跨平台 `workbench.html`（兼容 `workbench.esm.html`）自动探测引擎，支持 Windows / macOS / Linux 下的 VS Code、VS Code Insiders、VSCodium、Cursor 与 Windsurf。
   - 首次注入及编辑器版本升级覆盖后自动创建纯净备份（`.teriri-backup`）；使用严格顺序校验的起止注释标记实现幂等更新与字节级干净移除，并在编辑器升级后的禁用/卸载场景自动识别新版纯净文件、仅清理陈旧备份而不覆写新版宿主文件。
 - **便捷交互体验与实时诊断**
-  - **快捷控制面板（QuickPick）**：一站式完成启用/禁用切换、预设切换、14 个模块多选开关、**JSON 配置档案导出与导入**、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格/主题模式/侧边栏 Emoji 指示快捷调节，以及路径诊断与 **CSS 实时预览**。
-  - **预览当前生成的 CSS**：无需修改 `workbench.html`，可随时在新标签页查看当前配置与主题状态生成的完整 CSS，方便排查自定义 CSS、模块开关与主题变量效果。
-  - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `未注入` / `已禁用` / `待重载`），悬停提示已启用模块数、当前预设与注入状态，点击直接打开控制面板。
+  - **快捷控制面板（QuickPick）**：支持子菜单原生返回导航与统一分组对齐，一站式完成启用/禁用切换、预设切换、14 个模块多选开关、**JSON 配置档案导出与导入**、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格与单色光标颜色/主题模式，以及二级“更多视觉与动效参数”（亮度、饱和度、缓动曲线、侧边栏 Emoji 指示）、路径诊断与 **CSS 实时预览**。
+  - **预览当前生成的 CSS**：无需修改 `workbench.html`，可随时在新标签页查看当前配置与主题状态生成的完整 CSS，头部清晰区分 14 个 UI 区域模块计数与附加样式分段（光标、排版、自定义 CSS）。
+  - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `未注入` / `路径异常` / `已禁用` / `待重载`），路径探测失败时高亮错误背景色，未注入与待重载时高亮警告背景色；悬停提示已启用模块数（如 `13/14`）、当前预设与注入状态，点击直接打开控制面板。
   - **配置变更与外部 CSS 自动联动**：修改 `teririStyle.*` 设置或保存 `teririStyle.customCssPath` 指向的外部自定义 CSS 文件（兼容编辑器原子替换保存）后，自动防抖（600ms）重新生成并注入样式，并在内容无变更时短路跳过；重载提示与错误弹窗采用非阻塞派发并支持并发弹窗去重；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
 - **多主题语义适配、纯合成层性能与无障碍友好**
   - **原生主题与高对比度双向防护**：基于 VS Code 原生语义令牌（`--vscode-editorWidget-background`、`--vscode-menu-background`、`--vscode-widget-border`、`--vscode-contrastBorder` 等）动态派生并在 `.monaco-workbench` 作用域实时重算复合 CSS 变量，完整适配深色（`vs-dark`，低半径柔和文字发光）、浅色（`vs`，亮度收敛至 `<= 105%` 且关闭文字发光晕染）及高对比度（`hc-black` / `hc-light`，在 `auto` / `dark` / `light` 模式下均强制使用不透明原生背景并关闭模糊、投影、文字与光标光晕）主题。
-  - **纯合成层动画与低开销默认策略**：核心列表与交互动效优先使用纯合成层属性（`transform` / `opacity`），移除全屏模糊遮罩与非合成层宽度收缩；悬停提示窗内置横向防溢出约束（`max-width: min(80vw, 720px)` + `overflow-wrap: anywhere`）；`teririStyle.modules.windowTransition` 默认关闭以降低窗口缩放时的布局重排开销。
+  - **纯合成层动画与低开销默认策略**：核心列表与交互动效优先使用纯合成层属性（`transform` / `opacity`），移除全屏模糊遮罩与非合成层宽度收缩；悬停提示框内置横向防溢出约束（`overflow-wrap: anywhere`）；`teririStyle.modules.windowTransition` 默认关闭以降低窗口缩放时的布局重排开销。
   - **高度可定制与安全校验**：14 个 UI 区域模块可独立开关（含底部面板、副侧边栏与模态对话框/Peek 视图），内置 3 套标签页入场动效（`flip` / `scale` / `slide`）、3 种光标风格（`rainbow` / `solid` / `default`），支持 `prefers-reduced-motion` 无障碍降级、CSS 插值安全清洗、内联/外部自定义 CSS 扩展及标准 JSON 配置档案跨设备迁移。
 
 ---
@@ -70,7 +70,7 @@
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%BF%AB%E6%8D%B7%E6%93%8D%E4%BD%9C%E7%AA%97%E5%8F%A3.gif" alt="主区域-快捷操作窗口" />
 
-- **鼠标悬停提示窗口** 🎈：圆角毛玻璃与非线性移动/入场。
+- **悬停提示框** 🎈：圆角毛玻璃与非线性移动/入场。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E9%BC%A0%E6%A0%87%E6%82%AC%E5%81%9C%E4%BB%A3%E7%A0%81%E6%8F%90%E7%A4%BA.gif" alt="主区域-鼠标悬停代码提示" />
 
@@ -113,13 +113,13 @@
    ```
 
 ### 快速上手
-1. **首次启用**：安装完成后，点击底部状态栏的 **`Teriri: 未注入`** 按钮，或按 `Ctrl+Shift+P`（macOS：`Cmd+Shift+P`）执行 **`Teriri 样式: 启用并应用样式`**，按提示点击 **立即重载窗口** 即可生效。
-2. **快捷控制面板**：随时点击状态栏按钮或执行 **`Teriri 样式: 打开快捷控制面板`**，即可在一站式菜单中：
+1. **首次启用**：安装完成后，点击底部状态栏的 **`Teriri 样式 · 未注入`** 按钮，或按 `Ctrl+Shift+P`（macOS：`Cmd+Shift+P`）执行 **`Teriri 样式: 启用并应用样式`**，按提示点击 **立即重载窗口** 即可生效。
+2. **快捷控制面板**：随时点击状态栏按钮或执行 **`Teriri 样式: 打开快捷控制面板`**，即可在一站式菜单中（所有子菜单均支持左上角返回按钮回到主菜单）：
    - 一键启用/禁用或重新应用样式；
    - 在 5 套内置预设方案间快速切换；
    - 打开多选面板勾选/取消 14 个样式模块；
    - 导出或导入标准 JSON 配置档案，实现跨设备配置迁移（自动保护本机 `workbenchHtmlPath`）；
-   - 快速微调模糊度、不透明度、圆角、动效倍率、标签页风格、光标风格、主题模式与侧边栏 Emoji 指示图标；
+   - 快速微调模糊度、不透明度、圆角、动效倍率、标签页风格、光标风格与单色光标颜色、主题模式，以及“更多视觉与动效参数”中的亮度、饱和度、缓动曲线与侧边栏 Emoji 指示图标；
    - 查看当前探测到的 `workbench.html` 路径、注入状态与备份状态，或一键**预览当前生成的 CSS**。
 3. **修改设置自动生效**：默认开启 `teririStyle.autoApplyOnConfigChange`，在 VS Code 设置页面调整任意样式参数后，扩展会自动防抖（600ms）重新生成并注入，再按 `reloadStrategy` 提示重载窗口；切换深浅色或高对比度主题时，`auto` 模式会自动通过纯 CSS 实时生效，无需重载。
 
@@ -133,11 +133,11 @@
 
 | 预设名称 | 适用场景 | 核心参数特点 |
 | --- | --- | --- |
-| **均衡默认** | 绝大多数日常开发场景（推荐） | 模糊 `12px`、不透明度 `0.2`、圆角 `12px`、流畅缓动 `1.0x`、启用 13 个核心模块（默认关闭分栏重排过渡与侧边栏 Emoji 指示）、`2px` 单色光标（默认关闭光晕） |
-| **极致毛玻璃** | 追求通透磨砂玻璃视觉层次 | 模糊 `24px`、不透明度 `0.12`、饱和度 `150%`、圆角 `18px`、缩放标签页动效、单色发光光标（关闭分栏重排过渡与侧边栏 Emoji 指示） |
-| **轻量极速** | 低配设备或追求极速响应的高频开发 | 模糊 `6px`、不透明度 `0.45`、利落缓动 `0.55x`、关闭窗口/滚动/侧边栏/标签页/底部面板/副侧边栏重动效、保留弹窗浮层一致性、原生光标 |
-| **静态无动效** | 仅需毛玻璃与排版美化、不希望任何动画 | `motion.enabled = false`、模糊 `12px`、不透明度 `0.25`、圆角 `12px`、原生光标 |
-| **炫彩经典** | 完整还原原始项目的炫彩与弹性非线性风格 | 彩虹光标 `4px` + 光晕、弹性缓动 `bouncy`、3D 翻转标签页、高饱和毛玻璃（`14px` / `140%`）、启用分栏过渡与经典侧边栏 Emoji 指示 |
+| **均衡默认** | 绝大多数日常开发场景（推荐） | 模糊 `12px`、不透明度 `0.2`、圆角 `12px`、流畅缓动 `1.0x`、启用 `13/14` 个模块（默认关闭窗口平滑平移过渡与侧边栏 Emoji 指示）、`2px` 单色光标（默认关闭光晕） |
+| **极致毛玻璃** | 追求通透磨砂玻璃视觉层次 | 模糊 `24px`、不透明度 `0.12`、饱和度 `150%`、圆角 `18px`、缩放标签页动效、`3px` 单色发光光标、启用 `13/14` 个模块（关闭窗口平滑平移过渡与侧边栏 Emoji 指示） |
+| **轻量极速** | 低配设备或追求极速响应的高频开发 | 模糊 `6px`、不透明度 `0.45`、利落缓动 `0.55x`、启用 `8/14` 个模块（关闭侧边栏、标签页、滚动条、底部面板、副侧边栏与窗口平滑平移过渡）、保留弹窗浮层一致性、原生光标 |
+| **静态无动效** | 仅需毛玻璃与排版美化、不希望任何动画 | `motion.enabled = false`、模糊 `12px`、不透明度 `0.25`、圆角 `12px`、启用 `11/14` 个模块（关闭标签页、滚动条与窗口平滑平移过渡）、原生光标 |
+| **炫彩经典** | 完整还原原始项目的炫彩与弹性非线性风格 | 彩虹光标 `4px` + 光晕、弹性缓动 `bouncy`、3D 翻转标签页、高饱和毛玻璃（`14px` / `140%`）、全开 `14/14` 个模块与经典侧边栏 Emoji 指示 |
 
 ---
 
@@ -170,7 +170,7 @@
 
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `teririStyle.enabled` | `boolean` | `true` | 全局总开关：控制是否启用 Teriri 自定义样式与动效 |
+| `teririStyle.enabled` | `boolean` | `true` | 全局总开关：控制是否启用 Teriri 样式与动效（开启自动联动时修改后 600ms 自动应用或还原） |
 | `teririStyle.reloadStrategy` | `'prompt' \| 'auto' \| 'none'` | `'prompt'` | 应用或还原后的窗口重载策略：`prompt`（弹窗确认）/ `auto`（自动重载）/ `none`（仅通知） |
 | `teririStyle.workbenchHtmlPath` | `string` | `""` | 手动指定 VS Code 安装目录或 `workbench.html`（含 `workbench.esm.html`）完整路径；留空自动探测 |
 | `teririStyle.autoApplyOnConfigChange` | `boolean` | `true` | 修改扩展设置后自动防抖（600ms）重新生成并注入样式 |
@@ -184,11 +184,11 @@
 | `teririStyle.modules.sidebar` | `boolean` | `true` | 侧边栏与资源管理器样式及动效（入场、展开过渡、文件状态图标、扩展列表） |
 | `teririStyle.modules.editor` | `boolean` | `true` | 编辑器区域（当前行号放大高亮、粘性代码导航毛玻璃、面包屑、提示灯泡、关键字光效） |
 | `teririStyle.modules.tabs` | `boolean` | `true` | 标签页样式与新建/移动/激活/悬停动效 |
-| `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板、顶部命令中心、查找替换、代码补全与悬停文档浮层 |
+| `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板、顶部命令中心、查找替换、代码补全与悬停提示框 |
 | `teririStyle.modules.statusBar` | `boolean` | `true` | 底部状态栏圆角、微透明玻璃质感与状态项交互过渡 |
 | `teririStyle.modules.activityBar` | `boolean` | `true` | 活动栏（左/右/顶/底布局）图标过渡、微透明背景、分隔边框与选中高亮动效 |
 | `teririStyle.modules.notifications` | `boolean` | `true` | 通知中心与弹出通知毛玻璃背景、圆角及入场动效 |
-| `teririStyle.modules.menus` | `boolean` | `true` | 右键菜单、上下文下拉菜单与悬停提示气泡毛玻璃及入场动效 |
+| `teririStyle.modules.menus` | `boolean` | `true` | 右键菜单、上下文下拉菜单与悬停提示框毛玻璃及入场动效 |
 | `teririStyle.modules.scrollbar` | `boolean` | `true` | 滚动条圆角外观、列表侧滑入场与聚焦放大过渡动效 |
 | `teririStyle.modules.panel` | `boolean` | `true` | 底部面板（终端、输出、问题与调试控制台）四向标题栏圆角、对称分隔边框、微透明表面与标签切换纯合成层动效 |
 | `teririStyle.modules.auxiliaryBar` | `boolean` | `true` | 副侧边栏（Chat / 大纲 / 辅助视图）微透明表面、左右停靠对称边框、列表行圆角与标签/视图切换纯合成层动效 |
@@ -203,7 +203,7 @@
 | `teririStyle.visual.opacity` | `number` | `0.2` | 浮层与弹窗背景不透明度（`0–1`，`0` 完全透明，`1` 完全不透明） |
 | `teririStyle.visual.brightness` | `number` | `120` | 毛玻璃背景亮度百分比（`50–200` %） |
 | `teririStyle.visual.saturate` | `number` | `120` | 毛玻璃背景饱和度百分比（`50–250` %） |
-| `teririStyle.visual.borderRadius` | `number` | `12` | 弹窗、菜单、提示框与悬停浮层圆角半径（`0–28` px） |
+| `teririStyle.visual.borderRadius` | `number` | `12` | 弹窗、菜单、提示框与悬停提示框圆角半径（`0–28px`） |
 | `teririStyle.visual.listRowBorderRadius` | `number` | `4` | 列表行（资源管理器文件项、命令面板选项等）圆角半径（`0–16` px） |
 
 ### 4. 动效参数

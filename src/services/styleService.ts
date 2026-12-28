@@ -6,7 +6,7 @@ import {
   shouldTriggerAutoApply,
 } from '../config/autoSync';
 import { parseConfig } from '../config/parser';
-import { getResettableConfigKeys } from '../config/presets';
+import { getResettableConfigKeys, MODULE_METADATA } from '../config/presets';
 import { InjectorError } from '../injector/errors';
 import {
   applyCssToFile,
@@ -21,6 +21,12 @@ import {
   ReloadStrategy,
   TeririStyleConfig,
 } from '../types';
+import {
+  BUTTON_LABELS,
+  formatApplySummary,
+  formatErrorNotification,
+  formatNotification,
+} from '../ui/copy';
 import { StatusBarController } from '../ui/statusBar';
 import { CustomCssWatcher } from './customCssWatcher';
 import { ReloadStrategyDispatcher } from './reloadStrategy';
@@ -151,7 +157,7 @@ export class StyleService implements vscode.Disposable {
     });
 
     for (const warning of preview.warnings) {
-      void vscode.window.showWarningMessage(`Teriri 样式提示：${warning}`);
+      void vscode.window.showWarningMessage(formatNotification(warning));
     }
 
     const doc = await vscode.workspace.openTextDocument({
@@ -167,9 +173,9 @@ export class StyleService implements vscode.Disposable {
     operationName: string,
   ): Promise<void> {
     if (error instanceof InjectorError) {
-      const openSettingsBtn = '打开扩展设置';
+      const openSettingsBtn = BUTTON_LABELS.openSettings;
       const choice = await vscode.window.showErrorMessage(
-        `Teriri 样式${operationName}失败：${error.toUserMessage()}`,
+        formatErrorNotification(operationName, error.toUserMessage()),
         openSettingsBtn,
       );
       if (choice === openSettingsBtn) {
@@ -180,7 +186,7 @@ export class StyleService implements vscode.Disposable {
 
     const detail = error instanceof Error ? error.message : String(error);
     await vscode.window.showErrorMessage(
-      `Teriri 样式${operationName}失败：${detail}`,
+      formatErrorNotification(operationName, detail),
     );
   }
 
@@ -210,7 +216,9 @@ export class StyleService implements vscode.Disposable {
         await this.applyCurrentStyle({ reasonLabel });
       } else {
         this.showNonBlockingInfo(
-          `${reasonLabel ? `${reasonLabel}，` : ''}配置已保存（当前样式处于禁用状态，启用后将自动生效）。`,
+          formatNotification(
+            `${reasonLabel ? `${reasonLabel}，` : ''}配置已保存（当前样式处于已禁用状态，启用后将自动生效）。`,
+          ),
         );
       }
     }
@@ -252,7 +260,7 @@ export class StyleService implements vscode.Disposable {
       if (result.action === 'noop') {
         this.refreshStatusBar(config);
         this.showNonBlockingInfo(
-          '全局总开关 teririStyle.enabled 当前为关闭状态，且未检测到已注入样式。',
+          formatNotification('全局总开关当前为已禁用状态，且未检测到已注入样式。'),
         );
         return;
       }
@@ -260,7 +268,7 @@ export class StyleService implements vscode.Disposable {
       this.refreshStatusBar(config);
       this.handleReloadStrategy(
         config.reloadStrategy,
-        '检测到全局总开关已关闭，已安全还原原始样式。',
+        formatNotification('检测到全局总开关已禁用，已安全还原原始样式。'),
       );
       return;
     }
@@ -270,7 +278,7 @@ export class StyleService implements vscode.Disposable {
     });
 
     for (const warning of generated.warnings) {
-      void vscode.window.showWarningMessage(`Teriri 样式提示：${warning}`);
+      void vscode.window.showWarningMessage(formatNotification(warning));
     }
 
     const result = applyCssToFile(resolved.workbenchHtmlPath, generated.css);
@@ -279,7 +287,7 @@ export class StyleService implements vscode.Disposable {
       if (!silentOnNoop) {
         const prefix = reasonLabel ? `${reasonLabel}，` : '';
         this.showNonBlockingInfo(
-          `${prefix}当前注入样式已是最新，无需重新加载窗口。`,
+          formatNotification(`${prefix}当前注入样式已是最新，无需重新加载窗口。`),
         );
       }
       return;
@@ -288,11 +296,12 @@ export class StyleService implements vscode.Disposable {
     this.pendingReload = true;
     this.refreshStatusBar(config);
 
-    const prefix = reasonLabel ? `${reasonLabel}，` : '';
-    const actionLabel =
-      result.action === 'injected'
-        ? `${prefix}已成功启用并注入样式（共启用 ${generated.enabledModules.length} 个模块）。`
-        : `${prefix}已成功更新样式注入（共启用 ${generated.enabledModules.length} 个模块）。`;
+    const actionLabel = formatApplySummary({
+      action: result.action === 'injected' ? 'injected' : 'updated',
+      enabledModuleCount: generated.enabledModules.length,
+      totalModuleCount: MODULE_METADATA.length,
+      reasonLabel,
+    });
 
     this.handleReloadStrategy(config.reloadStrategy, actionLabel);
   }
@@ -328,7 +337,7 @@ export class StyleService implements vscode.Disposable {
     if (result.action === 'noop') {
       this.refreshStatusBar(config);
       this.showNonBlockingInfo(
-        '当前未检测到已注入的 Teriri 样式，无需还原。',
+        formatNotification('当前未检测到已注入的样式，无需还原。'),
       );
       return;
     }
@@ -337,7 +346,7 @@ export class StyleService implements vscode.Disposable {
     this.refreshStatusBar(config);
     this.handleReloadStrategy(
       config.reloadStrategy,
-      '已禁用 Teriri 样式并还原原始 workbench.html 文件。',
+      formatNotification('已禁用样式并还原原始 workbench.html 文件。'),
     );
   }
 

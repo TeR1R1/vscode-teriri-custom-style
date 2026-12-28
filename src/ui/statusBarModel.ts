@@ -8,14 +8,49 @@ import {
   detectMatchingPreset,
   MODULE_METADATA,
 } from '../config/presets';
+import {
+  BRAND_FULL_NAME,
+  formatModuleCount,
+  formatStatusBarText,
+  formatToggleStatus,
+  STATUS_LABELS,
+} from './copy';
 
-export type StatusBarState = 'enabled' | 'notInjected' | 'disabled' | 'pendingReload';
+export type StatusBarState =
+  | 'enabled'
+  | 'notInjected'
+  | 'disabled'
+  | 'pendingReload'
+  | 'error';
+
+export type StatusBarBackgroundToken =
+  | 'statusBarItem.errorBackground'
+  | 'statusBarItem.warningBackground'
+  | undefined;
 
 export interface StatusBarViewModel {
   visible: boolean;
   state: StatusBarState;
   text: string;
   tooltipLines: string[];
+}
+
+/**
+ * 纯函数：将状态栏状态映射为对应的 VS Code ThemeColor 背景令牌。
+ * - `error`：路径探测失败，使用错误背景高亮；
+ * - `pendingReload` / `notInjected`：待重载或未注入告警态，使用警告背景高亮；
+ * - `enabled` / `disabled`：常态无背景高亮。
+ */
+export function getStatusBarBackgroundToken(
+  state: StatusBarState,
+): StatusBarBackgroundToken {
+  if (state === 'error') {
+    return 'statusBarItem.errorBackground';
+  }
+  if (state === 'pendingReload' || state === 'notInjected') {
+    return 'statusBarItem.warningBackground';
+  }
+  return undefined;
 }
 
 /**
@@ -37,24 +72,26 @@ export function buildStatusBarViewModel(params: {
 
   if (pendingReload) {
     state = 'pendingReload';
-    text = '$(refresh) Teriri: 待重载';
-    stateLabel = '待重载（样式已写入，需重载窗口生效）';
+    text = formatStatusBarText('$(refresh)', STATUS_LABELS.pendingReload);
+    stateLabel = `${STATUS_LABELS.pendingReload}（样式已写入，需重载窗口生效）`;
   } else if (config.enabled) {
-    if (snapshot.resolved && snapshot.isPatched) {
+    if (!snapshot.resolved) {
+      state = 'error';
+      text = formatStatusBarText('$(error)', STATUS_LABELS.pathError);
+      stateLabel = `${STATUS_LABELS.pathError}（未探测到 workbench.html，请检查路径设置）`;
+    } else if (snapshot.isPatched) {
       state = 'enabled';
-      text = '$(sparkle) Teriri: 已启用';
-      stateLabel = '已启用';
+      text = formatStatusBarText('$(sparkle)', STATUS_LABELS.enabled);
+      stateLabel = STATUS_LABELS.enabled;
     } else {
       state = 'notInjected';
-      text = '$(warning) Teriri: 未注入';
-      stateLabel = snapshot.resolved
-        ? '已开启配置，但尚未注入（点击应用样式）'
-        : '已开启配置，但未探测到 workbench.html（请检查路径设置）';
+      text = formatStatusBarText('$(warning)', STATUS_LABELS.notInjected);
+      stateLabel = `${STATUS_LABELS.notInjected}（配置已启用，点击立即应用样式）`;
     }
   } else {
     state = 'disabled';
-    text = '$(circle-slash) Teriri: 已禁用';
-    stateLabel = '已禁用';
+    text = formatStatusBarText('$(circle-slash)', STATUS_LABELS.disabled);
+    stateLabel = STATUS_LABELS.disabled;
   }
 
   let injectionText: string;
@@ -65,17 +102,17 @@ export function buildStatusBarViewModel(params: {
       ? path.basename(snapshot.targetPath)
       : 'workbench.html';
     injectionText = snapshot.isPatched
-      ? `已注入（${fileName}）`
-      : `未注入（${fileName}）`;
+      ? `${STATUS_LABELS.injected}（${fileName}）`
+      : `${STATUS_LABELS.notInjected}（${fileName}）`;
   }
 
   const tooltipLines = [
-    '**Teriri Custom Style**',
+    `**${BRAND_FULL_NAME}**`,
     `- 当前状态：${stateLabel}`,
     `- 预设方案：${matchedPreset ? matchedPreset.name : '自定义配置'}`,
-    `- 已启用模块：${enabledCount} / ${totalCount}`,
+    `- 已启用模块：${formatModuleCount(enabledCount, totalCount)}`,
     `- 注入状态：${injectionText}`,
-    `- 配置自动联动：${config.autoApplyOnConfigChange ? '已开启' : '已关闭'}`,
+    `- 配置自动联动：${formatToggleStatus(config.autoApplyOnConfigChange)}`,
     '',
     '点击打开快捷控制面板',
   ];
