@@ -25,6 +25,9 @@ export interface ModuleToggleConfig {
   notifications: boolean;
   menus: boolean;
   scrollbar: boolean;
+  panel: boolean;
+  auxiliaryBar: boolean;
+  dialogs: boolean;
   windowTransition: boolean;
 }
 

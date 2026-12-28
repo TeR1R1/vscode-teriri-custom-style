@@ -89,6 +89,16 @@
         "command": "teririStyle.previewCss",
         "title": "预览当前生成的 CSS",
         "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.exportProfile",
+        "title": "导出配置档案 (JSON)",
+        "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.importProfile",
+        "title": "导入配置档案 (JSON)",
+        "category": "Teriri 样式"
       }
     ],
     "configuration": [
@@ -219,11 +229,32 @@
             "order": 10,
             "description": "启用滚动条圆角外观，以及列表渲染侧滑入场与聚焦放大过渡动效（兼容原 Scrolling 与 Active 模块）。"
           },
+          "teririStyle.modules.panel": {
+            "type": "boolean",
+            "scope": "application",
+            "default": true,
+            "order": 11,
+            "description": "启用底部面板（终端、输出、问题与调试控制台）四向标题栏圆角、对称分隔边框、微透明表面与标签切换纯合成层动效（不影响终端画布文字清晰度）。"
+          },
+          "teririStyle.modules.auxiliaryBar": {
+            "type": "boolean",
+            "scope": "application",
+            "default": true,
+            "order": 12,
+            "description": "启用副侧边栏（如 Chat / 大纲 / 辅助视图）微透明表面、左右停靠对称边框、列表行圆角与标签/视图切换纯合成层动效。"
+          },
+          "teririStyle.modules.dialogs": {
+            "type": "boolean",
+            "scope": "application",
+            "default": true,
+            "order": 13,
+            "description": "启用模态确认对话框与内联 Peek 视图的毛玻璃质感、圆角阴影与纯合成层入场动画。"
+          },
           "teririStyle.modules.windowTransition": {
             "type": "boolean",
             "scope": "application",
             "default": false,
-            "order": 11,
+            "order": 14,
             "description": "启用窗口分割区域平滑平移过渡动画（如切换侧边栏、最大化或调整布局时的过渡效果，兼容原 Misc 模块）。默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销。"
           }
         }

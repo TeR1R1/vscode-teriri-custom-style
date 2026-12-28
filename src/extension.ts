@@ -4,8 +4,8 @@ import { StyleService } from './services/styleService';
 
 /**
  * 扩展激活入口（通过 onStartupFinished 或命令触发）：
- * - 初始化样式核心服务与底部状态栏按钮；
- * - 注册全部 10 条命令与交互式 QuickPick 控制面板；
+ * - 初始化样式核心服务、受控外部 CSS 监听器与底部状态栏按钮；
+ * - 注册全部 12 条命令与交互式 QuickPick 控制面板；
  * - 监听 teririStyle.* 配置变更（带防抖与重入保护）与活动颜色主题变化。
  */
 export function activate(context: vscode.ExtensionContext): void {

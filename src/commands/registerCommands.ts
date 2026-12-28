@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { COMMAND_IDS } from '../constants';
 import { StyleService } from '../services/styleService';
 import {
+  exportProfileFlow,
+  importProfileFlow,
   openControlPanel,
   resetConfigFlow,
   selectPresetFlow,
@@ -9,7 +11,7 @@ import {
 } from '../ui/controlPanel';
 
 /**
- * 注册扩展全部 10 条命令，并统一托管到 ExtensionContext.subscriptions。
+ * 注册扩展全部 12 条命令，并统一托管到 ExtensionContext.subscriptions。
  */
 export function registerCommands(
   context: vscode.ExtensionContext,
@@ -58,6 +60,12 @@ export function registerCommands(
     ),
     register(COMMAND_IDS.previewCss, '预览当前生成的 CSS', () =>
       service.previewGeneratedCss(),
+    ),
+    register(COMMAND_IDS.exportProfile, '导出配置档案', () =>
+      exportProfileFlow(service),
+    ),
+    register(COMMAND_IDS.importProfile, '导入配置档案', () =>
+      importProfileFlow(service),
     ),
   );
 }

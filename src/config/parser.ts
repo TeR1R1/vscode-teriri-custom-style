@@ -124,6 +124,12 @@ export function parseConfig(reader: ConfigReader): TeririStyleConfig {
         reader.get('modules.scrollbar'),
         d.modules.scrollbar,
       ),
+      panel: readBoolean(reader.get('modules.panel'), d.modules.panel),
+      auxiliaryBar: readBoolean(
+        reader.get('modules.auxiliaryBar'),
+        d.modules.auxiliaryBar,
+      ),
+      dialogs: readBoolean(reader.get('modules.dialogs'), d.modules.dialogs),
       windowTransition: readBoolean(
         reader.get('modules.windowTransition'),
         d.modules.windowTransition,

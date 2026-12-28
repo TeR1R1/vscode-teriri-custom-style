@@ -13,7 +13,7 @@ export interface ModuleMetadataItem {
   readonly description: string;
 }
 
-/** 11 个可独立控制的样式模块元数据 */
+/** 14 个可独立控制的样式模块元数据 */
 export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
   {
     key: 'glassmorphism',
@@ -76,6 +76,24 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     description: '圆角滚动条外观，以及列表渲染侧滑入场与聚焦放大过渡动效',
   },
   {
+    key: 'panel',
+    configKey: 'modules.panel',
+    label: '底部面板（终端/输出/问题）',
+    description: '面板四向标题栏圆角、对称分隔边框、微透明表面与标签切换纯合成层动效',
+  },
+  {
+    key: 'auxiliaryBar',
+    configKey: 'modules.auxiliaryBar',
+    label: '副侧边栏（Chat/大纲/辅助视图）',
+    description: '副侧边栏微透明背景、左右停靠对称边框、列表行圆角与标签/视图切换纯合成层动效',
+  },
+  {
+    key: 'dialogs',
+    configKey: 'modules.dialogs',
+    label: '模态对话框与内联 Peek 视图',
+    description: '模态确认弹窗与内联 Peek 预览浮层的毛玻璃质感、圆角阴影与纯合成层入场动画',
+  },
+  {
     key: 'windowTransition',
     configKey: 'modules.windowTransition',
     label: '窗口平滑平移过渡',
@@ -118,6 +136,9 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.notifications': true,
       'modules.menus': true,
       'modules.scrollbar': true,
+      'modules.panel': true,
+      'modules.auxiliaryBar': true,
+      'modules.dialogs': true,
       'modules.windowTransition': false,
       'visual.blur': 12,
       'visual.opacity': 0.2,
@@ -152,6 +173,9 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.notifications': true,
       'modules.menus': true,
       'modules.scrollbar': true,
+      'modules.panel': true,
+      'modules.auxiliaryBar': true,
+      'modules.dialogs': true,
       'modules.windowTransition': false,
       'visual.blur': 24,
       'visual.opacity': 0.12,
@@ -186,6 +210,9 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.notifications': true,
       'modules.menus': true,
       'modules.scrollbar': false,
+      'modules.panel': false,
+      'modules.auxiliaryBar': false,
+      'modules.dialogs': true,
       'modules.windowTransition': false,
       'visual.blur': 6,
       'visual.opacity': 0.45,
@@ -220,6 +247,9 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.notifications': true,
       'modules.menus': true,
       'modules.scrollbar': false,
+      'modules.panel': true,
+      'modules.auxiliaryBar': true,
+      'modules.dialogs': true,
       'modules.windowTransition': false,
       'visual.blur': 12,
       'visual.opacity': 0.25,
@@ -254,6 +284,9 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.notifications': true,
       'modules.menus': true,
       'modules.scrollbar': true,
+      'modules.panel': true,
+      'modules.auxiliaryBar': true,
+      'modules.dialogs': true,
       'modules.windowTransition': true,
       'visual.blur': 14,
       'visual.opacity': 0.18,
@@ -310,6 +343,9 @@ export function flattenConfig(
     'modules.notifications': config.modules.notifications,
     'modules.menus': config.modules.menus,
     'modules.scrollbar': config.modules.scrollbar,
+    'modules.panel': config.modules.panel,
+    'modules.auxiliaryBar': config.modules.auxiliaryBar,
+    'modules.dialogs': config.modules.dialogs,
     'modules.windowTransition': config.modules.windowTransition,
     'visual.blur': config.visual.blur,
     'visual.opacity': config.visual.opacity,

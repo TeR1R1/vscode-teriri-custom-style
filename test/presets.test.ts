@@ -26,14 +26,17 @@ describe('预设方案与模块元数据（config/presets）', () => {
     }
   });
 
-  it('MODULE_METADATA 应完整覆盖全部 11 个模块键', () => {
+  it('MODULE_METADATA 应完整覆盖全部 14 个模块键', () => {
     const configKeys = Object.keys(DEFAULT_CONFIG.modules).sort();
     const metaKeys = MODULE_METADATA.map((m) => m.key).sort();
     assert.deepEqual(metaKeys, configKeys);
-    assert.equal(MODULE_METADATA.length, 11);
+    assert.equal(MODULE_METADATA.length, 14);
+    assert.equal(DEFAULT_CONFIG.modules.panel, true);
+    assert.equal(DEFAULT_CONFIG.modules.auxiliaryBar, true);
+    assert.equal(DEFAULT_CONFIG.modules.dialogs, true);
     assert.equal(DEFAULT_CONFIG.modules.windowTransition, false);
     assert.equal(DEFAULT_CONFIG.sidebar.showEmojiIndicator, false);
-    assert.equal(countEnabledModules(DEFAULT_CONFIG.modules), 10);
+    assert.equal(countEnabledModules(DEFAULT_CONFIG.modules), 13);
   });
 
   it('应用任意预设后应能被 detectMatchingPreset 精确识别，且生成的 CSS 合法非空', () => {
@@ -56,7 +59,10 @@ describe('预设方案与模块元数据（config/presets）', () => {
     const lightPreset = getPresetById('lightweight');
     assert.ok(lightPreset);
     const lightConfig = applyPresetToConfig(DEFAULT_CONFIG, lightPreset);
-    assert.ok(countEnabledModules(lightConfig.modules) < 11);
+    assert.ok(countEnabledModules(lightConfig.modules) < 14);
+    assert.equal(lightConfig.modules.panel, false);
+    assert.equal(lightConfig.modules.auxiliaryBar, false);
+    assert.equal(lightConfig.modules.dialogs, true);
     assert.ok(lightConfig.motion.durationScale < 1);
   });
 
@@ -76,6 +82,9 @@ describe('预设方案与模块元数据（config/presets）', () => {
     assert.ok(keys.includes('visual.blur'));
     assert.ok(keys.includes('motion.tabStyle'));
     assert.ok(keys.includes('modules.glassmorphism'));
+    assert.ok(keys.includes('modules.panel'));
+    assert.ok(keys.includes('modules.auxiliaryBar'));
+    assert.ok(keys.includes('modules.dialogs'));
     assert.ok(keys.includes('sidebar.showEmojiIndicator'));
     assert.ok(!keys.includes('workbenchHtmlPath'));
   });

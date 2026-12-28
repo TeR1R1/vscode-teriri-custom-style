@@ -190,7 +190,7 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     assert.equal(enabledVm.visible, true);
     assert.equal(enabledVm.state, 'enabled');
     assert.match(enabledVm.text, /已启用/);
-    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('10 / 11')));
+    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('13 / 14')));
     assert.ok(enabledVm.tooltipLines.some((line) => line.includes('已注入（workbench.esm.html）')));
 
     const notInjectedResolvedVm = buildStatusBarViewModel({
