@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import {
   countEnabledModules,
@@ -5,6 +8,7 @@ import {
   MODULE_METADATA,
   STYLE_PRESETS,
 } from '../config/presets';
+import { parseProfileJson, serializeProfile } from '../config/profile';
 import { StyleService } from '../services/styleService';
 import {
   CursorStyle,
@@ -105,8 +109,18 @@ export async function openControlPanel(service: StyleService): Promise<void> {
     {
       label: '$(checklist) 快速开关样式模块',
       description: `已启用 ${enabledCount}/${totalCount}`,
-      detail: '多选勾选或取消 11 个 UI 区域的独立样式与动效模块',
+      detail: `多选勾选或取消 ${totalCount} 个 UI 区域的独立样式与动效模块`,
       action: () => toggleModulesFlow(service),
+    },
+    {
+      label: '$(export) 导出配置档案 (JSON)',
+      detail: '将当前 Teriri 样式、动效与模块配置导出为标准 JSON 档案，便于跨设备迁移或共享',
+      action: () => exportProfileFlow(service),
+    },
+    {
+      label: '$(cloud-download) 导入配置档案 (JSON)',
+      detail: '从标准 JSON 档案校验、清洗并批量应用配置（自动保护本机 workbench.html 路径）',
+      action: () => importProfileFlow(service),
     },
 
     {
@@ -294,7 +308,7 @@ export async function selectPresetFlow(service: StyleService): Promise<void> {
 }
 
 /**
- * 11 个样式模块多选开关面板（canPickMany: true）
+ * 样式模块多选开关面板（canPickMany: true）
  */
 export async function toggleModulesFlow(service: StyleService): Promise<void> {
   const config = service.readConfig();
@@ -329,6 +343,101 @@ export async function toggleModulesFlow(service: StyleService): Promise<void> {
     applyAfter: true,
     reasonLabel: `已更新模块配置（共启用 ${selectedKeys.size}/${MODULE_METADATA.length} 个模块）`,
   });
+}
+
+/**
+ * 导出标准 JSON 配置档案流程
+ */
+export async function exportProfileFlow(service: StyleService): Promise<void> {
+  const config = service.readConfig();
+  let includeCustomCssPath = false;
+
+  if (config.customCssPath.trim().length > 0) {
+    const pathChoice = await vscode.window.showQuickPick(
+      [
+        {
+          label: '$(shield) 不包含本地 customCssPath（推荐）',
+          description: '适合跨设备或团队共享，避免暴露本机路径',
+          include: false,
+        },
+        {
+          label: '$(file-code) 包含当前 customCssPath 路径',
+          description: config.customCssPath,
+          include: true,
+        },
+      ],
+      {
+        title: 'Teriri 样式：导出配置档案选项',
+        placeHolder: '检测到已配置外部自定义 CSS 路径，是否写入导出档案？',
+      },
+    );
+    if (!pathChoice) {
+      return;
+    }
+    includeCustomCssPath = pathChoice.include;
+  }
+
+  const defaultUri = vscode.Uri.file(
+    path.join(os.homedir(), 'teriri-style-profile.json'),
+  );
+  const targetUri = await vscode.window.showSaveDialog({
+    defaultUri,
+    filters: { 'Teriri 配置档案 (JSON)': ['json'] },
+    saveLabel: '导出配置档案',
+    title: 'Teriri 样式：导出配置档案 (JSON)',
+  });
+
+  if (!targetUri) {
+    return;
+  }
+
+  const serialized = serializeProfile(config, { includeCustomCssPath });
+  await fs.promises.writeFile(targetUri.fsPath, serialized, 'utf8');
+  void Promise.resolve(
+    vscode.window.showInformationMessage(
+      `已成功导出 Teriri 配置档案：${targetUri.fsPath}`,
+    ),
+  ).catch(() => {
+    // 忽略信息通知自身异常
+  });
+}
+
+/**
+ * 导入标准 JSON 配置档案流程
+ */
+export async function importProfileFlow(service: StyleService): Promise<void> {
+  const selectedUris = await vscode.window.showOpenDialog({
+    canSelectMany: false,
+    canSelectFiles: true,
+    canSelectFolders: false,
+    filters: { 'Teriri 配置档案 (JSON)': ['json'] },
+    openLabel: '导入配置档案',
+    title: 'Teriri 样式：导入配置档案 (JSON)',
+  });
+
+  if (!selectedUris || selectedUris.length === 0) {
+    return;
+  }
+
+  const sourcePath = selectedUris[0].fsPath;
+  const rawContent = await fs.promises.readFile(sourcePath, 'utf8');
+  const parsed = parseProfileJson(rawContent, service.readConfig());
+  const appliedCount = Object.keys(parsed.settingsToApply).length;
+
+  await service.updateSettingsBatch(parsed.settingsToApply, {
+    applyAfter: true,
+    reasonLabel: `已导入配置档案（共应用 ${appliedCount} 项配置）`,
+  });
+
+  if (parsed.ignoredKeys.length > 0) {
+    void Promise.resolve(
+      vscode.window.showInformationMessage(
+        `Teriri 样式导入提示：已自动跳过受保护的本机路径或未知配置项（${parsed.ignoredKeys.join(', ')}）。`,
+      ),
+    ).catch(() => {
+      // 忽略信息通知自身异常
+    });
+  }
 }
 
 /**

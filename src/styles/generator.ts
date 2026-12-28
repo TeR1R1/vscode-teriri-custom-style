@@ -8,13 +8,16 @@ import {
 } from '../types';
 import {
   buildActivityBarModule,
+  buildAuxiliaryBarModule,
   buildCommandPaletteModule,
   buildCssVariables,
   buildCursorModule,
+  buildDialogsModule,
   buildEditorModule,
   buildGlassmorphismModule,
   buildMenusModule,
   buildNotificationsModule,
+  buildPanelModule,
   buildReducedMotionRule,
   buildScrollbarModule,
   buildSharedKeyframes,
@@ -25,7 +28,8 @@ import {
   buildWindowTransitionModule,
 } from './modules';
 
-function expandHomePath(filePath: string): string {
+/** 展开以 ~ 开头的用户主目录路径 */
+export function expandHomePath(filePath: string): string {
   if (filePath === '~') {
     return os.homedir();
   }
@@ -108,6 +112,21 @@ export function generateCss(
   if (config.modules.scrollbar) {
     chunks.push(buildScrollbarModule(config));
     enabledModules.push('scrollbar');
+  }
+
+  if (config.modules.panel) {
+    chunks.push(buildPanelModule(config));
+    enabledModules.push('panel');
+  }
+
+  if (config.modules.auxiliaryBar) {
+    chunks.push(buildAuxiliaryBarModule(config));
+    enabledModules.push('auxiliaryBar');
+  }
+
+  if (config.modules.dialogs) {
+    chunks.push(buildDialogsModule(config));
+    enabledModules.push('dialogs');
   }
 
   if (config.modules.windowTransition) {

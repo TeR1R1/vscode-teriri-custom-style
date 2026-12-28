@@ -28,6 +28,9 @@ export const DEFAULT_CONFIG: TeririStyleConfig = {
     notifications: true,
     menus: true,
     scrollbar: true,
+    panel: true,
+    auxiliaryBar: true,
+    dialogs: true,
     windowTransition: false,
   },
   visual: {

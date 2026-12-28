@@ -23,6 +23,9 @@ describe('配置解析器（config/parser）', () => {
         'ui.showStatusBar': false,
         'modules.sidebar': false,
         'modules.tabs': false,
+        'modules.panel': false,
+        'modules.auxiliaryBar': false,
+        'modules.dialogs': false,
         'visual.blur': 20,
         'visual.opacity': 0.5,
         'visual.brightness': 140,
@@ -56,6 +59,9 @@ describe('配置解析器（config/parser）', () => {
     assert.equal(config.ui.showStatusBar, false);
     assert.equal(config.modules.sidebar, false);
     assert.equal(config.modules.tabs, false);
+    assert.equal(config.modules.panel, false);
+    assert.equal(config.modules.auxiliaryBar, false);
+    assert.equal(config.modules.dialogs, false);
     assert.equal(config.modules.editor, true);
     assert.equal(config.visual.blur, 20);
     assert.equal(config.visual.opacity, 0.5);

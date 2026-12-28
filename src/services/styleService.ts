@@ -22,6 +22,7 @@ import {
   TeririStyleConfig,
 } from '../types';
 import { StatusBarController } from '../ui/statusBar';
+import { CustomCssWatcher } from './customCssWatcher';
 import { ReloadStrategyDispatcher } from './reloadStrategy';
 
 export interface ApplyStyleOptions {
@@ -41,17 +42,26 @@ export class StyleService implements vscode.Disposable {
   private pendingReload = false;
   private lastKnownEnabled: boolean;
   private pendingAutoAction: 'apply' | 'restore' = 'apply';
+  private pendingAutoReason = '检测到配置变更';
   private readonly debouncedRunner: DebouncedTaskRunner;
+  private readonly customCssWatcher: CustomCssWatcher;
   private readonly statusBar: StatusBarController;
   private readonly reloadDispatcher: ReloadStrategyDispatcher;
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.statusBar = new StatusBarController();
-    this.lastKnownEnabled = this.readConfig().enabled;
+    const initialConfig = this.readConfig();
+    this.lastKnownEnabled = initialConfig.enabled;
     this.debouncedRunner = new DebouncedTaskRunner(
       () => this.executePendingAutoSync(),
       AUTO_APPLY_DEBOUNCE_MS,
     );
+    this.customCssWatcher = new CustomCssWatcher({
+      onChange: () => this.handleCustomCssFileChange(),
+      onError: () => {
+        // 外部 CSS 目录不存在、权限受限或平台不支持监听时安全降级，不中断扩展运行
+      },
+    });
     this.reloadDispatcher = new ReloadStrategyDispatcher({
       showInformationMessage: (message, ...items) =>
         vscode.window.showInformationMessage(message, ...items),
@@ -63,7 +73,8 @@ export class StyleService implements vscode.Disposable {
         });
       },
     });
-    this.refreshStatusBar();
+    this.syncCustomCssWatcher(initialConfig);
+    this.refreshStatusBar(initialConfig);
   }
 
   /** 读取并解析当前生效的扩展配置 */
@@ -190,11 +201,12 @@ export class StyleService implements vscode.Disposable {
       this.lastKnownEnabled = this.readConfig().enabled;
     });
 
-    this.refreshStatusBar();
+    const updatedConfig = this.readConfig();
+    this.syncCustomCssWatcher(updatedConfig);
+    this.refreshStatusBar(updatedConfig);
 
     if (applyAfter) {
-      const config = this.readConfig();
-      if (config.enabled) {
+      if (updatedConfig.enabled) {
         await this.applyCurrentStyle({ reasonLabel });
       } else {
         this.showNonBlockingInfo(
@@ -228,6 +240,7 @@ export class StyleService implements vscode.Disposable {
 
     const config = this.readConfig();
     this.lastKnownEnabled = config.enabled;
+    this.syncCustomCssWatcher(config);
 
     const resolved = resolveWorkbenchHtmlPath({
       customPath: config.workbenchHtmlPath,
@@ -304,6 +317,7 @@ export class StyleService implements vscode.Disposable {
 
     const config = this.readConfig();
     this.lastKnownEnabled = config.enabled;
+    this.syncCustomCssWatcher(config);
 
     const resolved = resolveWorkbenchHtmlPath({
       customPath: config.workbenchHtmlPath,
@@ -354,7 +368,9 @@ export class StyleService implements vscode.Disposable {
       this.lastKnownEnabled = this.readConfig().enabled;
     });
 
-    this.refreshStatusBar();
+    const resetConfig = this.readConfig();
+    this.syncCustomCssWatcher(resetConfig);
+    this.refreshStatusBar(resetConfig);
     await this.applyCurrentStyle({ reasonLabel: '已恢复默认配置' });
   }
 
@@ -374,6 +390,7 @@ export class StyleService implements vscode.Disposable {
     const previousEnabled = this.lastKnownEnabled;
     this.lastKnownEnabled = config.enabled;
 
+    this.syncCustomCssWatcher(config);
     this.refreshStatusBar(config);
 
     if (this.debouncedRunner.isSuppressed) {
@@ -392,6 +409,7 @@ export class StyleService implements vscode.Disposable {
     }
 
     this.pendingAutoAction = action;
+    this.pendingAutoReason = '检测到配置变更';
     this.debouncedRunner.schedule();
   }
 
@@ -405,13 +423,38 @@ export class StyleService implements vscode.Disposable {
     this.refreshStatusBar(config);
   }
 
+  private syncCustomCssWatcher(
+    config: TeririStyleConfig = this.readConfig(),
+  ): void {
+    const shouldWatch =
+      config.enabled &&
+      config.autoApplyOnConfigChange &&
+      config.customCssPath.trim().length > 0;
+    this.customCssWatcher.update(config.customCssPath, shouldWatch);
+  }
+
+  private handleCustomCssFileChange(): void {
+    const config = this.readConfig();
+    if (
+      !config.enabled ||
+      !config.autoApplyOnConfigChange ||
+      !config.customCssPath.trim()
+    ) {
+      return;
+    }
+
+    this.pendingAutoAction = 'apply';
+    this.pendingAutoReason = '检测到外部自定义 CSS 变更';
+    this.debouncedRunner.schedule();
+  }
+
   private async executePendingAutoSync(): Promise<void> {
     try {
       if (this.pendingAutoAction === 'restore') {
         await this.disableAndRestore({ updateEnabledSetting: false });
       } else {
         await this.applyCurrentStyle({
-          reasonLabel: '检测到配置变更',
+          reasonLabel: this.pendingAutoReason,
           silentOnNoop: true,
         });
       }
@@ -447,6 +490,7 @@ export class StyleService implements vscode.Disposable {
   }
 
   public dispose(): void {
+    this.customCssWatcher.dispose();
     this.debouncedRunner.dispose();
     this.statusBar.dispose();
   }

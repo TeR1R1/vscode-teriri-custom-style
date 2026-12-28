@@ -7,6 +7,11 @@ import { COMMAND_IDS } from '../src/constants';
 import { createMapConfigReader, parseConfig } from '../src/config/parser';
 import { buildPreviewCssDocument, generateCss } from '../src/styles/generator';
 import {
+  buildAuxiliaryBarModule,
+  buildDialogsModule,
+  buildPanelModule,
+} from '../src/styles/modules';
+import {
   sanitizeCssColor,
   sanitizeCssSelector,
   sanitizeFontFamily,
@@ -462,6 +467,20 @@ describe('样式生成器（styles/generator）', () => {
     assert.ok(previewCmd, '应注册 teririStyle.previewCss 命令');
     assert.equal(previewCmd.category, 'Teriri 样式');
     assert.equal(previewCmd.title, '预览当前生成的 CSS');
+
+    const exportCmd = pkg.contributes.commands.find(
+      (item) => item.command === COMMAND_IDS.exportProfile,
+    );
+    assert.ok(exportCmd, '应注册 teririStyle.exportProfile 命令');
+    assert.equal(exportCmd.category, 'Teriri 样式');
+    assert.equal(exportCmd.title, '导出配置档案 (JSON)');
+
+    const importCmd = pkg.contributes.commands.find(
+      (item) => item.command === COMMAND_IDS.importProfile,
+    );
+    assert.ok(importCmd, '应注册 teririStyle.importProfile 命令');
+    assert.equal(importCmd.category, 'Teriri 样式');
+    assert.equal(importCmd.title, '导入配置档案 (JSON)');
   });
 
   it('仓库应彻底清除遗留外置 CSS 资产目录与 legacyAssets.ts 加载器', () => {
@@ -762,5 +781,91 @@ describe('样式生成器（styles/generator）', () => {
       /\.monaco-editor \.cursors-layer > div\.cursor::before \{[^}]*animation:\s*teririRainbowCursor/,
     );
     assert.doesNotMatch(css, /^div\.cursor \{[^}]*animation:/m);
+  });
+
+  it('底部面板、副侧边栏与弹窗三类新增模块应独立开关、复用语义令牌、兼容高对比度与减弱动态效果且不触碰标题栏', () => {
+    const defaultConfig = parseConfig(createMapConfigReader({}));
+    const defaultResult = generateCss(defaultConfig);
+
+    // 1. 默认全部开启并写入 enabledModules
+    assert.ok(defaultResult.enabledModules.includes('panel'));
+    assert.ok(defaultResult.enabledModules.includes('auxiliaryBar'));
+    assert.ok(defaultResult.enabledModules.includes('dialogs'));
+
+    // 2. 包含目标选择器与语义令牌，严禁触碰 .part.titlebar 或对终端画布加滤镜
+    assert.match(defaultResult.css, /\.part\.panel\.basepanel\.pane-composite-part \{/);
+    assert.match(defaultResult.css, /--teriri-panel-bg:/);
+    assert.match(defaultResult.css, /\.part\.auxiliarybar \{[^}]*background-color:\s*var\(--teriri-chrome-bg\) !important;/);
+    assert.match(defaultResult.css, /\.part\.auxiliarybar\.right \{[^}]*border-left:/);
+    assert.match(defaultResult.css, /\.part\.auxiliarybar\.left \{[^}]*border-right:/);
+    assert.match(defaultResult.css, /\.part\.auxiliarybar \.interactive-session \.monaco-list-row \{[^}]*transform:\s*none !important;/);
+    assert.match(
+      defaultResult.css,
+      /\.monaco-dialog-box \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);[^}]*box-shadow:\s*var\(--teriri-overlay-shadow-elevated\);/,
+    );
+    assert.match(
+      defaultResult.css,
+      /\.peekview-widget \{[^}]*border-radius:\s*var\(--teriri-overlay-radius\);[^}]*box-shadow:\s*var\(--teriri-overlay-shadow-subtle\);/,
+    );
+    assert.doesNotMatch(defaultResult.css, /\.part\.titlebar\b/);
+    assert.doesNotMatch(defaultResult.css, /\.xterm-screen\s*[{,]/);
+
+    // 3. 高对比度主题下 --teriri-panel-bg 为不透明原生变量（无 color-mix）
+    for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
+      const blockMatch = defaultResult.css.match(
+        new RegExp(`^${selector} \\{\\n([\\s\\S]*?)\\n\\}`, 'm'),
+      );
+      assert.ok(blockMatch);
+      assert.match(blockMatch[1], /--teriri-panel-bg:\s*var\(--vscode-panel-background,/);
+    }
+
+    // 4. prefers-reduced-motion 白名单应覆盖三类新模块的动效选择器
+    const reducedBlock = defaultResult.css.match(
+      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/,
+    );
+    assert.ok(reducedBlock);
+    assert.match(reducedBlock[0], /\.part\.panel \.composite\.title \.action-item \.action-label/);
+    assert.match(reducedBlock[0], /\.part\.auxiliarybar \.composite\.title \.action-item \.action-label/);
+    assert.match(reducedBlock[0], /\.monaco-dialog-box/);
+    assert.match(reducedBlock[0], /\.peekview-widget/);
+
+    // 5. 单独关闭任意一个新模块时仅移除对应规则，不影响其余模块与 glassmorphism
+    const noPanel = generateCss(
+      parseConfig(createMapConfigReader({ 'modules.panel': false })),
+    );
+    assert.ok(!noPanel.enabledModules.includes('panel'));
+    assert.ok(noPanel.enabledModules.includes('glassmorphism'));
+    assert.ok(noPanel.enabledModules.includes('auxiliaryBar'));
+    assert.ok(noPanel.enabledModules.includes('dialogs'));
+    assert.doesNotMatch(noPanel.css, /模块：底部面板/);
+    assert.doesNotMatch(noPanel.css, /\.part\.panel\.basepanel/);
+
+    const noAux = generateCss(
+      parseConfig(createMapConfigReader({ 'modules.auxiliaryBar': false })),
+    );
+    assert.ok(!noAux.enabledModules.includes('auxiliaryBar'));
+    assert.doesNotMatch(noAux.css, /模块：副侧边栏/);
+    assert.doesNotMatch(noAux.css, /\.part\.auxiliarybar \{/);
+
+    const noDialogs = generateCss(
+      parseConfig(createMapConfigReader({ 'modules.dialogs': false })),
+    );
+    assert.ok(!noDialogs.enabledModules.includes('dialogs'));
+    assert.doesNotMatch(noDialogs.css, /模块：模态对话框与内联 Peek 视图/);
+    assert.doesNotMatch(noDialogs.css, /\.monaco-dialog-box \{/);
+    assert.doesNotMatch(noDialogs.css, /\.peekview-widget \{/);
+
+    // 6. 关闭 motion.enabled 后三个新模块均不输出任何 animation: 或 transition: 规则
+    const staticConfig = parseConfig(
+      createMapConfigReader({ 'motion.enabled': false }),
+    );
+    for (const cssChunk of [
+      buildPanelModule(staticConfig),
+      buildAuxiliaryBarModule(staticConfig),
+      buildDialogsModule(staticConfig),
+    ]) {
+      assert.doesNotMatch(cssChunk, /\banimation\s*:/);
+      assert.doesNotMatch(cssChunk, /\btransition\s*:/);
+    }
   });
 });

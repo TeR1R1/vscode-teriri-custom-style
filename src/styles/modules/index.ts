@@ -1,10 +1,13 @@
+export { buildAuxiliaryBarModule } from './auxiliaryBar';
 export { buildActivityBarModule, buildStatusBarModule } from './chrome';
 export { buildCommandPaletteModule } from './commandPalette';
 export { buildCursorModule } from './cursor';
+export { buildDialogsModule } from './dialogs';
 export { buildEditorModule } from './editor';
 export { buildGlassmorphismModule } from './glassmorphism';
 export { buildSharedKeyframes } from './keyframes';
 export { buildMenusModule, buildNotificationsModule } from './overlays';
+export { buildPanelModule } from './panel';
 export { buildReducedMotionRule } from './reducedMotion';
 export { buildScrollbarModule } from './scrollbar';
 export { buildSidebarModule } from './sidebar';

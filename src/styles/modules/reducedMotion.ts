@@ -27,6 +27,15 @@ const TERIRI_ANIMATED_SELECTORS: readonly string[] = [
   '.monaco-menu-container',
   '.context-view.monaco-component:not(:has(.monaco-menu-container))',
   '.monaco-editor .cursors-layer > div.cursor::before',
+  '.part.panel .composite.title .action-item .action-label',
+  '.part.panel > .content > .composite-viewlet',
+  '.part.auxiliarybar .composite.title .action-item .action-label',
+  '.part.auxiliarybar .pane-header',
+  '.part.auxiliarybar > .content > .composite-viewlet',
+  '.monaco-dialog-modal-block',
+  '.monaco-dialog-box',
+  '.monaco-dialog-box .dialog-buttons-row .monaco-button',
+  '.peekview-widget',
   '.split-view-container > .split-view-view',
 ];
 
