@@ -1,0 +1,533 @@
+import { describe, it } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { DEFAULT_CONFIG } from '../src/config/defaults';
+import { createMapConfigReader, parseConfig } from '../src/config/parser';
+import {
+  applyPresetToConfig,
+  countEnabledModules,
+  MODULE_METADATA,
+  STYLE_PRESETS,
+} from '../src/config/presets';
+import { buildPreviewCssDocument, generateCss } from '../src/styles/generator';
+import {
+  BLUR_PRESETS,
+  buildCursorMenuItems,
+  buildDiagnosticsMenuItems,
+  buildEnumMenuItems,
+  buildExportPathChoiceItems,
+  buildMainMenuItems,
+  buildModuleMenuItems,
+  buildMoreAppearanceMenuItems,
+  buildMotionMenuItems,
+  buildNumberMenuItems,
+  buildPresetMenuItems,
+} from '../src/ui/controlPanelModel';
+import {
+  BRAND_PREFIX,
+  BUTTON_LABELS,
+  formatApplySummary,
+  formatErrorNotification,
+  formatModuleCount,
+  formatNotification,
+  formatNumberUnit,
+  formatStatusBarText,
+  formatTitle,
+  formatToggleStatus,
+  HOVER_WIDGET_TERM,
+  MOTION_EASING_OPTIONS,
+  TAB_STYLE_OPTIONS,
+  THEME_MODE_OPTIONS,
+} from '../src/ui/copy';
+import {
+  MinimalDisposable,
+  MinimalInputBox,
+  MinimalQuickInputButton,
+  MinimalQuickPick,
+  MinimalQuickPickItem,
+  QUICK_PICK_SEPARATOR_KIND,
+  runMultiQuickPick,
+  runSingleQuickPick,
+  runValidatedInputBox,
+} from '../src/ui/quickPickController';
+
+const REPO_ROOT = path.resolve(__dirname, '../..');
+
+function createFakeQuickPick<T extends MinimalQuickPickItem>(): {
+  qp: MinimalQuickPick<T>;
+  triggerAccept: () => void;
+  triggerButton: (button: MinimalQuickInputButton) => void;
+  triggerHide: () => void;
+  getDisposed: () => boolean;
+} {
+  let acceptHandler: (() => void) | undefined;
+  let buttonHandler: ((btn: MinimalQuickInputButton) => void) | undefined;
+  let hideHandler: (() => void) | undefined;
+  let disposed = false;
+
+  const makeDisposable = (onDispose: () => void): MinimalDisposable => ({
+    dispose: onDispose,
+  });
+
+  const qp: MinimalQuickPick<T> = {
+    title: undefined,
+    placeholder: undefined,
+    items: [],
+    activeItems: [],
+    selectedItems: [],
+    canSelectMany: false,
+    matchOnDescription: false,
+    matchOnDetail: false,
+    buttons: [],
+    show: () => undefined,
+    hide: () => {
+      hideHandler?.();
+    },
+    dispose: () => {
+      disposed = true;
+    },
+    onDidAccept: (listener) => {
+      acceptHandler = listener;
+      return makeDisposable(() => {
+        acceptHandler = undefined;
+      });
+    },
+    onDidTriggerButton: (listener) => {
+      buttonHandler = listener;
+      return makeDisposable(() => {
+        buttonHandler = undefined;
+      });
+    },
+    onDidHide: (listener) => {
+      hideHandler = listener;
+      return makeDisposable(() => {
+        hideHandler = undefined;
+      });
+    },
+  };
+
+  return {
+    qp,
+    triggerAccept: () => acceptHandler?.(),
+    triggerButton: (button) => buttonHandler?.(button),
+    triggerHide: () => hideHandler?.(),
+    getDisposed: () => disposed,
+  };
+}
+
+function createFakeInputBox(): {
+  ib: MinimalInputBox;
+  setValue: (val: string) => void;
+  triggerAccept: () => void;
+  triggerButton: (button: MinimalQuickInputButton) => void;
+  triggerHide: () => void;
+  getDisposed: () => boolean;
+} {
+  let changeHandler: ((val: string) => void) | undefined;
+  let acceptHandler: (() => void) | undefined;
+  let buttonHandler: ((btn: MinimalQuickInputButton) => void) | undefined;
+  let hideHandler: (() => void) | undefined;
+  let disposed = false;
+
+  const makeDisposable = (onDispose: () => void): MinimalDisposable => ({
+    dispose: onDispose,
+  });
+
+  const ib: MinimalInputBox = {
+    title: undefined,
+    prompt: undefined,
+    value: '',
+    placeholder: undefined,
+    validationMessage: undefined,
+    buttons: [],
+    show: () => undefined,
+    hide: () => {
+      hideHandler?.();
+    },
+    dispose: () => {
+      disposed = true;
+    },
+    onDidChangeValue: (listener) => {
+      changeHandler = listener;
+      return makeDisposable(() => {
+        changeHandler = undefined;
+      });
+    },
+    onDidAccept: (listener) => {
+      acceptHandler = listener;
+      return makeDisposable(() => {
+        acceptHandler = undefined;
+      });
+    },
+    onDidTriggerButton: (listener) => {
+      buttonHandler = listener;
+      return makeDisposable(() => {
+        buttonHandler = undefined;
+      });
+    },
+    onDidHide: (listener) => {
+      hideHandler = listener;
+      return makeDisposable(() => {
+        hideHandler = undefined;
+      });
+    },
+  };
+
+  return {
+    ib,
+    setValue: (val) => {
+      ib.value = val;
+      changeHandler?.(val);
+    },
+    triggerAccept: () => acceptHandler?.(),
+    triggerButton: (button) => buttonHandler?.(button),
+    triggerHide: () => hideHandler?.(),
+    getDisposed: () => disposed,
+  };
+}
+
+describe('集中式文案与模块计数契约（ui/copy & styles/generator）', () => {
+  it('generateCss 在全开 14 模块并同时启用光标、排版与内外自定义 CSS 时，enabledModules 严格不超过 14 且不混入附加分段', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-contract-'));
+    const externalCss = path.join(tmpDir, 'ext.css');
+    fs.writeFileSync(externalCss, '.ext-rule { opacity: 0.95; }', 'utf8');
+
+    try {
+      const fullConfig = parseConfig(
+        createMapConfigReader({
+          'modules.windowTransition': true,
+          'cursor.style': 'rainbow',
+          'typography.uiFontFamily': '"HarmonyOS Sans SC", sans-serif',
+          customCss: '.inline-rule { color: cyan; }',
+          customCssPath: externalCss,
+        }),
+      );
+      const generated = generateCss(fullConfig);
+      const validModuleKeys = new Set(MODULE_METADATA.map((item) => item.key));
+
+      assert.equal(generated.enabledModules.length, 14);
+      for (const mod of generated.enabledModules) {
+        assert.ok(
+          validModuleKeys.has(mod),
+          `enabledModules 不应包含非 UI 区域模块：${mod}`,
+        );
+      }
+      assert.deepEqual(generated.extraSections, [
+        'cursor',
+        'typography',
+        'customCssFile',
+        'customCssInline',
+      ]);
+
+      const preview = buildPreviewCssDocument(fullConfig, {
+        detectedColorTheme: 'dark',
+      });
+      assert.match(preview.content, /已启用模块（14\/14）：/);
+      assert.match(
+        preview.content,
+        /附加样式分段（4）：光标样式、字体与排版、外部自定义 CSS 文件、内联自定义 CSS 片段/,
+      );
+
+      const summary = formatApplySummary({
+        action: 'updated',
+        enabledModuleCount: generated.enabledModules.length,
+        totalModuleCount: MODULE_METADATA.length,
+        reasonLabel: '已更新样式模块配置',
+      });
+      assert.equal(
+        summary,
+        'Teriri 样式：已更新样式模块配置，已成功更新样式注入（已启用 14/14 个模块）。',
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('文案格式化助手应统一品牌前缀、状态词与无空格数值/计数格式且避免重复前缀', () => {
+    assert.equal(formatTitle('快捷控制面板'), 'Teriri 样式：快捷控制面板');
+    assert.equal(
+      formatStatusBarText('$(error)', '路径异常'),
+      '$(error) Teriri 样式 · 路径异常',
+    );
+    assert.equal(
+      formatNotification('已复制路径。'),
+      `${BRAND_PREFIX}已复制路径。`,
+    );
+    assert.equal(
+      formatNotification(`${BRAND_PREFIX}已复制路径。`),
+      `${BRAND_PREFIX}已复制路径。`,
+    );
+    assert.equal(
+      formatErrorNotification('启用', '权限不足'),
+      'Teriri 样式：启用失败：权限不足',
+    );
+    assert.equal(formatToggleStatus(true), '已启用');
+    assert.equal(formatToggleStatus(false), '已禁用');
+    assert.equal(formatModuleCount(13, 14), '13/14');
+    assert.equal(formatNumberUnit(12, 'px'), '12px');
+    assert.equal(formatNumberUnit(0.5, 'x'), '0.5x');
+    assert.equal(formatNumberUnit(120, '%'), '120%');
+    assert.equal(BUTTON_LABELS.openSettings, '打开扩展设置');
+    assert.equal(HOVER_WIDGET_TERM, '悬停提示框');
+  });
+
+  it('内置预设详情、package.json 与 README 应消除事实漂移且统一悬停组件术语', () => {
+    // 1. 核对 5 套预设的 detail 均准确标注启用模块数（如 13/14、8/14、11/14、14/14）
+    for (const preset of STYLE_PRESETS) {
+      const applied = applyPresetToConfig(DEFAULT_CONFIG, preset);
+      const countText = formatModuleCount(
+        countEnabledModules(applied.modules),
+        MODULE_METADATA.length,
+      );
+      assert.ok(
+        preset.detail.includes(countText),
+        `预设「${preset.name}」的 detail 应包含实际模块计数 ${countText}，当前为：${preset.detail}`,
+      );
+    }
+
+    // 2. 核对 package.json 与 README 不再残留旧品牌混用、历史内部模块名或不一致悬停术语
+    const pkgRaw = fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8');
+    const readmeRaw = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+
+    assert.doesNotMatch(pkgRaw, /Teriri 自定义样式/);
+    assert.doesNotMatch(pkgRaw, /原 Scrolling|原 Misc|悬停文档窗口|悬停提示气泡|悬停浮层/);
+    assert.match(pkgRaw, /Windsurf/);
+    assert.match(pkgRaw, /600ms/);
+
+    assert.doesNotMatch(readmeRaw, /Teriri 自定义样式/);
+    assert.doesNotMatch(readmeRaw, /悬停提示窗|鼠标悬停提示窗口|悬停文档浮层|悬停提示气泡|悬停浮层/);
+    assert.match(readmeRaw, /路径异常/);
+    assert.match(readmeRaw, /Teriri 样式 · 未注入/);
+  });
+});
+
+describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & ui/quickPickController）', () => {
+  const resolvedSnapshot = {
+    resolved: true,
+    targetPath: '/app/workbench.esm.html',
+    source: 'appRoot' as const,
+    isPatched: true,
+    hasBackup: true,
+  };
+
+  it('主菜单应包含 4 个分组、补齐更多视觉与动效参数入口、移出低频 Emoji 开关且不泄露内部配置键', () => {
+    const items = buildMainMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: resolvedSnapshot,
+      pendingReload: false,
+    });
+
+    const separators = items.filter((i) => i.kind === QUICK_PICK_SEPARATOR_KIND);
+    assert.equal(separators.length, 4);
+
+    const actionIds = items.map((i) => i.actionId).filter(Boolean);
+    assert.ok(actionIds.includes('moreAppearance'));
+    assert.ok(actionIds.includes('selectCursorStyle'));
+
+    // 低频 Emoji 指示器不再占据顶层主菜单
+    assert.equal(
+      items.some((i) => i.label.includes('Emoji')),
+      false,
+    );
+
+    // 统一按钮名称、无空格单位且无裸露内部配置键
+    const openSettingsItem = items.find((i) => i.actionId === 'openSettings');
+    assert.equal(openSettingsItem?.label, '$(gear) 打开扩展设置');
+
+    for (const item of items) {
+      const combined = `${item.label} ${item.description ?? ''} ${item.detail ?? ''}`;
+      assert.doesNotMatch(
+        combined,
+        /\b(?:visual|motion|modules|cursor|sidebar|typography)\.[a-zA-Z]+\b/,
+        `主菜单不应暴露内部配置键：${combined}`,
+      );
+      assert.doesNotMatch(combined, /\d+ px\b/, `主菜单单位不应带空格：${combined}`);
+    }
+  });
+
+  it('全部子菜单应具备清晰分组分隔、统一图标列左对齐、完整中文说明且不暴露内部键名', () => {
+    // 1. 预设子菜单
+    const presetItems = buildPresetMenuItems('balanced');
+    assert.ok(presetItems.some((i) => i.kind === QUICK_PICK_SEPARATOR_KIND));
+    for (const item of presetItems.filter((i) => i.kind !== QUICK_PICK_SEPARATOR_KIND)) {
+      assert.match(item.label, /^\$\((?:check|sparkle)\) /);
+    }
+
+    // 2. 模块多选列表（不暴露 modules.xxx）
+    const moduleItems = buildModuleMenuItems(DEFAULT_CONFIG);
+    assert.equal(moduleItems.length, 14);
+    for (const item of moduleItems) {
+      assert.ok(item.description === '已启用' || item.description === '已禁用');
+      assert.doesNotMatch(item.description ?? '', /modules\./);
+    }
+
+    // 3. 数值调节子菜单（推荐档位与自定义间有分隔符，所有项左对齐）
+    const numberItems = buildNumberMenuItems({
+      unit: 'px',
+      min: 0,
+      max: 40,
+      current: 12,
+      presets: BLUR_PRESETS,
+    });
+    assert.equal(
+      numberItems.filter((i) => i.kind === QUICK_PICK_SEPARATOR_KIND).length,
+      2,
+    );
+    for (const item of numberItems.filter((i) => i.kind !== QUICK_PICK_SEPARATOR_KIND)) {
+      assert.match(item.label, /^\$\((?:check|circle-outline|edit)\) /);
+    }
+
+    // 4. 动效子菜单（3 个分组，当前项 $(check)，0.75x 有中文说明）
+    const motionItems = buildMotionMenuItems(DEFAULT_CONFIG);
+    assert.equal(
+      motionItems.filter((i) => i.kind === QUICK_PICK_SEPARATOR_KIND).length,
+      3,
+    );
+    const speed075 = motionItems.find((i) => i.label.includes('0.75x'));
+    assert.ok(speed075 && typeof speed075.description === 'string' && speed075.description.length > 0);
+    const speed100 = motionItems.find((i) => i.label.includes('1.0x'));
+    assert.ok(speed100?.label.startsWith('$(check) '));
+
+    // 5. 枚举子菜单（tabStyle / themeMode / motionEasing 均带 detail 与统一图标）
+    for (const items of [
+      buildEnumMenuItems('标签页', TAB_STYLE_OPTIONS, 'flip', '当前风格'),
+      buildEnumMenuItems('主题', THEME_MODE_OPTIONS, 'auto', '当前模式'),
+      buildEnumMenuItems('缓动', MOTION_EASING_OPTIONS, 'smooth', '当前曲线'),
+    ]) {
+      const selectable = items.filter((i) => i.kind !== QUICK_PICK_SEPARATOR_KIND);
+      for (const item of selectable) {
+        assert.match(item.label, /^\$\((?:check|circle-outline)\) /);
+        assert.ok(typeof item.detail === 'string' && item.detail.length > 0);
+      }
+    }
+
+    // 6. 光标子菜单（包含风格选择与单色光标颜色设置）
+    const cursorItems = buildCursorMenuItems(DEFAULT_CONFIG);
+    assert.equal(
+      cursorItems.filter((i) => i.kind === QUICK_PICK_SEPARATOR_KIND).length,
+      2,
+    );
+    const editColorItem = cursorItems.find((i) => i.action?.type === 'editColor');
+    assert.ok(editColorItem);
+    assert.match(editColorItem.description ?? '', /#00e5ff/);
+
+    // 7. 更多视觉与动效参数子菜单（覆盖亮度、饱和度、缓动曲线与 Emoji 开关）
+    const moreItems = buildMoreAppearanceMenuItems(DEFAULT_CONFIG);
+    const moreActions = moreItems.map((i) => i.actionId).filter(Boolean);
+    assert.deepEqual(moreActions, [
+      'adjustBrightness',
+      'adjustSaturate',
+      'selectEasing',
+      'toggleEmojiIndicator',
+    ]);
+
+    // 8. 诊断子菜单（只读与操作两组分离，全局开关与模块计数独立成项，不混入备份文件）
+    const diagItems = buildDiagnosticsMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: resolvedSnapshot,
+      pendingReload: false,
+    });
+    assert.equal(
+      diagItems.filter((i) => i.kind === QUICK_PICK_SEPARATOR_KIND).length,
+      2,
+    );
+    const backupItem = diagItems.find((i) => i.label.includes('纯净备份文件'));
+    assert.ok(backupItem);
+    assert.doesNotMatch(backupItem.description ?? '', /全局开关|模块/);
+    const globalItem = diagItems.find((i) => i.label.includes('全局开关'));
+    assert.ok(globalItem?.readOnly === true);
+    assert.match(globalItem.description ?? '', /13\/14/);
+    const copyPathItem = diagItems.find((i) => i.actionId === 'copyPath');
+    assert.ok(copyPathItem && copyPathItem.readOnly !== true);
+
+    // 9. 导出路径选项不暴露 customCssPath 键名
+    const exportItems = buildExportPathChoiceItems('/tmp/custom.css');
+    for (const item of exportItems) {
+      assert.doesNotMatch(item.label, /customCssPath/);
+    }
+  });
+
+  it('runSingleQuickPick、runMultiQuickPick 与 runValidatedInputBox 应正确处理返回按钮、选中、校验与资源释放', async () => {
+    const backButton: MinimalQuickInputButton = { tooltip: '返回' };
+
+    // 1. 单选返回按钮
+    const singleBack = createFakeQuickPick<{ label: string; kind?: number }>();
+    const singleBackPromise = runSingleQuickPick(
+      singleBack.qp,
+      [
+        { label: '分组', kind: QUICK_PICK_SEPARATOR_KIND },
+        { label: '选项 A' },
+      ],
+      { title: '测试单选', showBackButton: true },
+      backButton,
+    );
+    assert.deepEqual(singleBack.qp.buttons, [backButton]);
+    singleBack.triggerButton(backButton);
+    assert.deepEqual(await singleBackPromise, { kind: 'back' });
+    assert.equal(singleBack.getDisposed(), true);
+
+    // 2. 单选选中项（且不显示返回按钮时 buttons 为空）
+    const singlePick = createFakeQuickPick<{ label: string }>();
+    const items = [{ label: '选项 A' }, { label: '选项 B' }];
+    const singlePickPromise = runSingleQuickPick(
+      singlePick.qp,
+      items,
+      { title: '独立命令', showBackButton: false },
+      backButton,
+    );
+    assert.deepEqual(singlePick.qp.buttons, []);
+    singlePick.qp.selectedItems = [items[1]];
+    singlePick.triggerAccept();
+    assert.deepEqual(await singlePickPromise, {
+      kind: 'selected',
+      item: items[1],
+    });
+    assert.equal(singlePick.getDisposed(), true);
+
+    // 3. 多选初始化 picked 并返回选中集合
+    const multiPick = createFakeQuickPick<{ label: string; picked?: boolean }>();
+    const multiItems = [
+      { label: '模块 1', picked: true },
+      { label: '模块 2', picked: false },
+    ];
+    const multiPromise = runMultiQuickPick(
+      multiPick.qp,
+      multiItems,
+      { title: '多选', showBackButton: true },
+      backButton,
+    );
+    assert.deepEqual(multiPick.qp.selectedItems, [multiItems[0]]);
+    multiPick.triggerAccept();
+    assert.deepEqual(await multiPromise, {
+      kind: 'selected',
+      items: [multiItems[0]],
+    });
+    assert.equal(multiPick.getDisposed(), true);
+
+    // 4. InputBox 校验失败阻止提交，修正后接受，并支持返回按钮
+    const inputTest = createFakeInputBox();
+    const inputPromise = runValidatedInputBox(
+      inputTest.ib,
+      {
+        title: '测试输入',
+        prompt: '请输入数字',
+        value: '10',
+        showBackButton: true,
+        validateInput: (val) => (val === 'bad' ? '非法输入' : undefined),
+      },
+      backButton,
+    );
+    inputTest.setValue('bad');
+    assert.equal(inputTest.ib.validationMessage, '非法输入');
+    inputTest.triggerAccept();
+    assert.equal(inputTest.getDisposed(), false);
+
+    inputTest.setValue('20');
+    assert.equal(inputTest.ib.validationMessage, undefined);
+    inputTest.triggerAccept();
+    assert.deepEqual(await inputPromise, { kind: 'accepted', value: '20' });
+    assert.equal(inputTest.getDisposed(), true);
+  });
+});

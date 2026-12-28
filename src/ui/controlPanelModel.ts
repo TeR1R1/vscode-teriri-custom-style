@@ -1,0 +1,682 @@
+import {
+  countEnabledModules,
+  detectMatchingPreset,
+  MODULE_METADATA,
+  ModuleMetadataItem,
+  STYLE_PRESETS,
+  StylePreset,
+} from '../config/presets';
+import {
+  CursorStyle,
+  InjectionStatusSnapshot,
+  MotionEasing,
+  TabAnimationStyle,
+  TeririStyleConfig,
+  ThemeMode,
+} from '../types';
+import {
+  BUTTON_LABELS,
+  CURSOR_STYLE_OPTIONS,
+  EnumOptionCopy,
+  formatModuleCount,
+  formatNumberUnit,
+  formatToggleStatus,
+  getEnumOptionLabel,
+  HOVER_WIDGET_TERM,
+  MOTION_EASING_OPTIONS,
+  PATH_SOURCE_LABELS,
+  STATUS_LABELS,
+  TAB_STYLE_OPTIONS,
+  THEME_MODE_OPTIONS,
+} from './copy';
+import { QUICK_PICK_SEPARATOR_KIND } from './quickPickController';
+
+/** 纯函数菜单项模型（结构兼容 vscode.QuickPickItem） */
+export interface MenuQuickPickItem {
+  label: string;
+  kind?: number;
+  description?: string;
+  detail?: string;
+  picked?: boolean;
+}
+
+export type MainMenuActionId =
+  | 'toggleEnabled'
+  | 'reapply'
+  | 'selectPreset'
+  | 'toggleModules'
+  | 'exportProfile'
+  | 'importProfile'
+  | 'adjustBlur'
+  | 'adjustOpacity'
+  | 'adjustBorderRadius'
+  | 'adjustMotion'
+  | 'selectTabStyle'
+  | 'selectCursorStyle'
+  | 'selectThemeMode'
+  | 'moreAppearance'
+  | 'openSettings'
+  | 'resetConfig'
+  | 'showDiagnostics'
+  | 'previewCss';
+
+export interface MainMenuItem extends MenuQuickPickItem {
+  actionId?: MainMenuActionId;
+}
+
+export interface PresetMenuItem extends MenuQuickPickItem {
+  preset?: StylePreset;
+}
+
+export interface ModuleMenuItem extends MenuQuickPickItem {
+  mod: ModuleMetadataItem;
+}
+
+export interface NumberPresetOption {
+  readonly label: string;
+  readonly value: number;
+}
+
+export interface NumberMenuItem extends MenuQuickPickItem {
+  value?: number;
+  isCustom?: boolean;
+}
+
+export type MotionMenuAction =
+  | { readonly type: 'toggleEnabled' }
+  | { readonly type: 'setScale'; readonly scale: number }
+  | { readonly type: 'customScale' };
+
+export interface MotionMenuItem extends MenuQuickPickItem {
+  action?: MotionMenuAction;
+}
+
+export interface EnumMenuItem<T extends string> extends MenuQuickPickItem {
+  value?: T;
+}
+
+export type CursorMenuAction =
+  | { readonly type: 'selectStyle'; readonly style: CursorStyle }
+  | { readonly type: 'editColor' };
+
+export interface CursorMenuItem extends MenuQuickPickItem {
+  action?: CursorMenuAction;
+}
+
+export type MoreAppearanceActionId =
+  | 'adjustBrightness'
+  | 'adjustSaturate'
+  | 'selectEasing'
+  | 'toggleEmojiIndicator';
+
+export interface MoreAppearanceMenuItem extends MenuQuickPickItem {
+  actionId?: MoreAppearanceActionId;
+}
+
+export type DiagnosticsActionId =
+  | 'copyPath'
+  | 'previewCss'
+  | 'openSettings';
+
+export interface DiagnosticsMenuItem extends MenuQuickPickItem {
+  readonly readOnly?: boolean;
+  readonly actionId?: DiagnosticsActionId;
+}
+
+export interface ExportPathChoiceItem extends MenuQuickPickItem {
+  include?: boolean;
+}
+
+function separator(label: string): MenuQuickPickItem {
+  return {
+    label,
+    kind: QUICK_PICK_SEPARATOR_KIND,
+  };
+}
+
+/**
+ * 构造快捷控制面板主菜单项（4 大分组；补齐“更多视觉与动效参数”二级入口，低频 Emoji 开关不再占据顶层）。
+ */
+export function buildMainMenuItems(params: {
+  config: TeririStyleConfig;
+  snapshot: InjectionStatusSnapshot;
+  pendingReload: boolean;
+}): MainMenuItem[] {
+  const { config, snapshot, pendingReload } = params;
+  const enabledCount = countEnabledModules(config.modules);
+  const totalCount = MODULE_METADATA.length;
+  const countText = formatModuleCount(enabledCount, totalCount);
+  const matchedPreset = detectMatchingPreset(config);
+  const pendingSuffix = pendingReload ? '（待重载窗口）' : '';
+
+  const isEffectivelyEnabled =
+    config.enabled && snapshot.resolved && snapshot.isPatched;
+  const isPathError = config.enabled && !snapshot.resolved;
+  const isNotInjected =
+    config.enabled && snapshot.resolved && !snapshot.isPatched;
+
+  let toggleLabel: string;
+  let toggleDetail: string;
+  if (isEffectivelyEnabled) {
+    toggleLabel = `$(pass-filled) 当前状态：${STATUS_LABELS.enabled} — 点击禁用并还原`;
+    toggleDetail = '禁用全局开关并安全还原原始 workbench.html';
+  } else if (isPathError) {
+    toggleLabel = `$(error) 当前状态：${STATUS_LABELS.pathError} — 点击尝试应用或排查路径`;
+    toggleDetail = '未能探测到 workbench.html，请点击进入路径诊断或在扩展设置中手动指定路径';
+  } else if (isNotInjected) {
+    toggleLabel = `$(warning) 当前状态：${STATUS_LABELS.notInjected} — 点击立即应用`;
+    toggleDetail = '立即按当前配置生成并注入样式到 workbench.html';
+  } else {
+    toggleLabel = `$(circle-slash) 当前状态：${STATUS_LABELS.disabled} — 点击启用并应用`;
+    toggleDetail = '启用全局开关并重新生成注入样式';
+  }
+
+  const cursorLabel = getEnumOptionLabel(
+    CURSOR_STYLE_OPTIONS,
+    config.cursor.style,
+  );
+  const cursorDesc =
+    config.cursor.style === 'solid'
+      ? `${cursorLabel} · ${config.cursor.color}`
+      : cursorLabel;
+
+  const easingLabel = getEnumOptionLabel(
+    MOTION_EASING_OPTIONS,
+    config.motion.easing,
+  );
+
+  return [
+    separator('当前状态与一键开关'),
+    {
+      label: toggleLabel,
+      description: pendingSuffix,
+      detail: toggleDetail,
+      actionId: 'toggleEnabled',
+    },
+    {
+      label: '$(refresh) 重新应用样式',
+      description: `已启用 ${countText} 个模块`,
+      detail: '立即根据当前配置重新生成 CSS 并幂等更新注入',
+      actionId: 'reapply',
+    },
+
+    separator('预设方案与模块控制'),
+    {
+      label: '$(sparkle) 切换预设方案',
+      description: matchedPreset
+        ? `当前：${matchedPreset.name}`
+        : '当前：自定义配置',
+      detail:
+        '在 5 套内置中文预设（均衡默认 / 极致毛玻璃 / 轻量极速 / 静态无动效 / 炫彩经典）间一键切换',
+      actionId: 'selectPreset',
+    },
+    {
+      label: '$(checklist) 快速开关样式模块',
+      description: `已启用 ${countText}`,
+      detail: `多选勾选或取消 ${totalCount} 个 UI 区域的独立样式与动效模块`,
+      actionId: 'toggleModules',
+    },
+    {
+      label: '$(export) 导出配置档案 (JSON)',
+      detail:
+        '将当前样式、动效与模块配置导出为标准 JSON 档案，便于跨设备迁移或共享',
+      actionId: 'exportProfile',
+    },
+    {
+      label: '$(cloud-download) 导入配置档案 (JSON)',
+      detail:
+        '从标准 JSON 档案校验、清洗并批量应用配置（自动保护本机 workbench.html 路径）',
+      actionId: 'importProfile',
+    },
+
+    separator('常用视觉与动效快捷调节'),
+    {
+      label: '$(eye) 调节毛玻璃模糊度',
+      description: formatNumberUnit(config.visual.blur, 'px'),
+      detail: '调整背景模糊半径（范围 0–40px）',
+      actionId: 'adjustBlur',
+    },
+    {
+      label: '$(symbol-color) 调节背景不透明度',
+      description: formatNumberUnit(config.visual.opacity, ''),
+      detail: '调整浮层与弹窗容器不透明度（范围 0–1，越小越通透）',
+      actionId: 'adjustOpacity',
+    },
+    {
+      label: '$(symbol-misc) 调节浮层圆角半径',
+      description: formatNumberUnit(config.visual.borderRadius, 'px'),
+      detail: `调整弹窗、菜单、代码提示框与${HOVER_WIDGET_TERM}圆角（范围 0–28px）`,
+      actionId: 'adjustBorderRadius',
+    },
+    {
+      label: '$(play-circle) 动效开关与时长倍率',
+      description: config.motion.enabled
+        ? `${STATUS_LABELS.enabled} · ${formatNumberUnit(config.motion.durationScale, 'x')}`
+        : `${STATUS_LABELS.disabled}（静态模式）`,
+      detail: '快速启用/禁用全局动画，或调节动画播放速度倍率（0.2–3.0x）',
+      actionId: 'adjustMotion',
+    },
+    {
+      label: '$(browser) 切换标签页动效风格',
+      description: getEnumOptionLabel(TAB_STYLE_OPTIONS, config.motion.tabStyle),
+      detail: '选择新建标签页时的入场动画（3D 翻转 / 缩放弹出 / 横向滑入）',
+      actionId: 'selectTabStyle',
+    },
+    {
+      label: '$(edit) 光标视觉风格与颜色',
+      description: cursorDesc,
+      detail: '切换彩虹流光、自定义单色或原生光标，并可直接配置单色光标颜色值',
+      actionId: 'selectCursorStyle',
+    },
+    {
+      label: '$(color-mode) 切换主题适配模式',
+      description: getEnumOptionLabel(THEME_MODE_OPTIONS, config.theme.mode),
+      detail: '设置毛玻璃色调与阴影的深浅色适配策略（自动 / 深色 / 浅色）',
+      actionId: 'selectThemeMode',
+    },
+    {
+      label: '$(sliders) 更多视觉与动效参数',
+      description: `亮度 ${formatNumberUnit(config.visual.brightness, '%')} · 饱和度 ${formatNumberUnit(config.visual.saturate, '%')} · ${easingLabel}`,
+      detail: '调节背景亮度、背景饱和度、动效缓动曲线与侧边栏 Emoji 指示图标',
+      actionId: 'moreAppearance',
+    },
+
+    separator('维护与诊断'),
+    {
+      label: `$(gear) ${BUTTON_LABELS.openSettings}`,
+      detail: '在 VS Code 设置界面中浏览并调整全部配置项',
+      actionId: 'openSettings',
+    },
+    {
+      label: '$(discard) 恢复默认配置',
+      detail: '将所有样式配置重置为初始默认值并重新应用',
+      actionId: 'resetConfig',
+    },
+    {
+      label: '$(info) 查看 workbench.html 路径与注入状态',
+      description: isPathError ? STATUS_LABELS.pathError : undefined,
+      detail: '诊断当前探测到的目标文件路径、注入标记与纯净备份状态',
+      actionId: 'showDiagnostics',
+    },
+    {
+      label: '$(code) 预览当前生成的 CSS',
+      detail: '在新编辑器标签页中查看当前配置生成的完整 CSS（不修改 workbench.html）',
+      actionId: 'previewCss',
+    },
+  ];
+}
+
+/** 构造预设选择子菜单项（统一 $(check) / $(sparkle) 图标列对齐） */
+export function buildPresetMenuItems(
+  currentPresetId: string | undefined,
+): PresetMenuItem[] {
+  return [
+    separator('内置预设方案（5 套）'),
+    ...STYLE_PRESETS.map((preset) => ({
+      label:
+        currentPresetId === preset.id
+          ? `$(check) ${preset.name}`
+          : `$(sparkle) ${preset.name}`,
+      description: currentPresetId === preset.id ? '当前已应用' : preset.summary,
+      detail: preset.detail,
+      preset,
+    })),
+  ];
+}
+
+/** 构造 14 个 UI 区域模块多选列表项（不暴露内部 configKey） */
+export function buildModuleMenuItems(
+  config: TeririStyleConfig,
+): ModuleMenuItem[] {
+  return MODULE_METADATA.map((mod) => ({
+    label: mod.label,
+    description: formatToggleStatus(config.modules[mod.key]),
+    detail: mod.description,
+    picked: config.modules[mod.key],
+    mod,
+  }));
+}
+
+/**
+ * 构造数值调节子菜单项：
+ * - 推荐档位区使用 $(check) / $(circle-outline) 保证所有列表项文字左边缘严格对齐；
+ * - 推荐档位与自定义输入项之间使用 Separator 分组。
+ */
+export function buildNumberMenuItems(opts: {
+  unit: string;
+  min: number;
+  max: number;
+  current: number;
+  presets: readonly NumberPresetOption[];
+}): NumberMenuItem[] {
+  return [
+    separator('推荐档位'),
+    ...opts.presets.map((p) => {
+      const isCurrent = p.value === opts.current;
+      return {
+        label: isCurrent ? `$(check) ${p.label}` : `$(circle-outline) ${p.label}`,
+        description: isCurrent ? '当前值' : undefined,
+        value: p.value,
+      };
+    }),
+    separator('自定义数值'),
+    {
+      label: '$(edit) 自定义数值…',
+      description: `当前：${formatNumberUnit(opts.current, opts.unit)}（范围 ${opts.min}–${formatNumberUnit(opts.max, opts.unit)}）`,
+      isCustom: true,
+    },
+  ];
+}
+
+/**
+ * 构造动效开关与时长倍率子菜单项：
+ * - 分为“全局动效开关”、“推荐速度档位”与“自定义倍率”三组；
+ * - 当前生效档位使用 $(check)，非当前档位统一使用 $(dashboard)；
+ * - 全部 4 个推荐档位（含 0.75x）均具备完整中文说明。
+ */
+export function buildMotionMenuItems(
+  config: TeririStyleConfig,
+): MotionMenuItem[] {
+  const speedPresets: ReadonlyArray<{
+    scale: number;
+    label: string;
+    note: string;
+  }> = [
+    { scale: 0.5, label: '极速动画 (0.5x)', note: '更短时长，响应更干脆' },
+    { scale: 0.75, label: '轻快动画 (0.75x)', note: '轻快流畅，兼顾细腻感' },
+    { scale: 1, label: '标准速度 (1.0x)', note: '默认推荐速度' },
+    { scale: 1.35, label: '舒缓流畅 (1.35x)', note: '动效过渡更从容' },
+  ];
+
+  return [
+    separator('全局动效开关'),
+    {
+      label: config.motion.enabled
+        ? '$(debug-pause) 禁用全部动效（切换为静态模式）'
+        : '$(play) 启用全部动效',
+      description: `当前${formatToggleStatus(config.motion.enabled)}`,
+      detail: config.motion.enabled
+        ? '关闭全部过渡与关键帧动画，仅保留静态毛玻璃与圆角样式'
+        : '恢复过渡与关键帧交互动效',
+      action: { type: 'toggleEnabled' },
+    },
+    separator('推荐速度档位'),
+    ...speedPresets.map((preset) => {
+      const isCurrent =
+        config.motion.enabled && config.motion.durationScale === preset.scale;
+      return {
+        label: isCurrent
+          ? `$(check) ${preset.label}`
+          : `$(dashboard) ${preset.label}`,
+        description: isCurrent ? '当前档位' : preset.note,
+        action: { type: 'setScale' as const, scale: preset.scale },
+      };
+    }),
+    separator('自定义倍率'),
+    {
+      label: '$(edit) 自定义时长倍率…',
+      description: `当前：${formatNumberUnit(config.motion.durationScale, 'x')}（范围 0.2–3.0x）`,
+      action: { type: 'customScale' },
+    },
+  ];
+}
+
+/**
+ * 构造通用枚举选择子菜单项（用于标签页动效、主题模式与缓动曲线）：
+ * - 当前项使用 $(check)，非当前项统一使用 $(circle-outline)；
+ * - 每项均带完整中文 detail 说明。
+ */
+export function buildEnumMenuItems<T extends string>(
+  sectionTitle: string,
+  options: readonly EnumOptionCopy<T>[],
+  currentValue: T,
+  currentBadge: string,
+): EnumMenuItem<T>[] {
+  return [
+    separator(sectionTitle),
+    ...options.map((opt) => {
+      const isCurrent = opt.value === currentValue;
+      return {
+        label: isCurrent
+          ? `$(check) ${opt.label}`
+          : `$(circle-outline) ${opt.label}`,
+        description: isCurrent ? currentBadge : undefined,
+        detail: opt.detail,
+        value: opt.value,
+      };
+    }),
+  ];
+}
+
+/**
+ * 构造光标视觉风格与单色颜色联动子菜单项：
+ * - 分组 1：光标视觉风格（含完整中文 detail 与 $(check) / $(circle-outline) 对齐）；
+ * - 分组 2：单色光标颜色设置（显示当前色值）。
+ */
+export function buildCursorMenuItems(
+  config: TeririStyleConfig,
+): CursorMenuItem[] {
+  return [
+    separator('光标视觉风格'),
+    ...CURSOR_STYLE_OPTIONS.map((opt) => {
+      const isCurrent = opt.value === config.cursor.style;
+      return {
+        label: isCurrent
+          ? `$(check) ${opt.label}`
+          : `$(circle-outline) ${opt.label}`,
+        description: isCurrent ? '当前风格' : undefined,
+        detail: opt.detail,
+        action: { type: 'selectStyle' as const, style: opt.value },
+      };
+    }),
+    separator('单色光标颜色'),
+    {
+      label: '$(symbol-color) 设置单色光标颜色',
+      description: `当前：${config.cursor.color}`,
+      detail:
+        config.cursor.style === 'solid'
+          ? '修改自定义单色光标的 CSS 颜色值（支持十六进制、RGB/HSL 或标准命名色）'
+          : '配置自定义单色光标颜色值（将在切换为自定义单色风格 solid 时生效）',
+      action: { type: 'editColor' },
+    },
+  ];
+}
+
+/**
+ * 构造“更多视觉与动效参数”二级子菜单项：
+ * - 收拢亮度（visual.brightness）、饱和度（visual.saturate）、缓动曲线（motion.easing）
+ *   以及低频侧边栏 Emoji 指示器（sidebar.showEmojiIndicator）。
+ */
+export function buildMoreAppearanceMenuItems(
+  config: TeririStyleConfig,
+): MoreAppearanceMenuItem[] {
+  return [
+    separator('视觉增强参数'),
+    {
+      label: '$(lightbulb) 调节毛玻璃背景亮度',
+      description: formatNumberUnit(config.visual.brightness, '%'),
+      detail: '调整毛玻璃背景亮度百分比（范围 50–200%，100% 为原始亮度）',
+      actionId: 'adjustBrightness',
+    },
+    {
+      label: '$(paintcan) 调节毛玻璃背景饱和度',
+      description: formatNumberUnit(config.visual.saturate, '%'),
+      detail: '调整毛玻璃背景饱和度百分比（范围 50–250%，100% 为原始饱和度）',
+      actionId: 'adjustSaturate',
+    },
+    separator('动效与侧边栏微调'),
+    {
+      label: '$(pulse) 切换动效缓动曲线',
+      description: getEnumOptionLabel(
+        MOTION_EASING_OPTIONS,
+        config.motion.easing,
+      ),
+      detail: '设置窗口过渡、浮层入场与控件交互的缓动曲线预设',
+      actionId: 'selectEasing',
+    },
+    {
+      label: '$(smiley) 切换侧边栏 Emoji 指示图标',
+      description: config.sidebar.showEmojiIndicator
+        ? `${STATUS_LABELS.enabled}（🔍 / 👈）`
+        : `${STATUS_LABELS.disabled}（简洁对齐）`,
+      detail: '控制在资源管理器选中或悬停文件项右侧是否显示经典 Emoji 指示图标',
+      actionId: 'toggleEmojiIndicator',
+    },
+  ];
+}
+
+/**
+ * 构造注入路径与状态诊断子菜单项：
+ * - 分组 1“目标文件与注入状态”（只读状态项，全局开关与模块计数独立成项，不再混入备份文件说明）；
+ * - 分组 2“快捷诊断操作”（复制路径、预览 CSS、打开扩展设置）。
+ */
+export function buildDiagnosticsMenuItems(params: {
+  config: TeririStyleConfig;
+  snapshot: InjectionStatusSnapshot;
+  pendingReload: boolean;
+}): DiagnosticsMenuItem[] {
+  const { config, snapshot, pendingReload } = params;
+  const enabledCount = countEnabledModules(config.modules);
+  const countText = formatModuleCount(enabledCount, MODULE_METADATA.length);
+
+  const statusItems: DiagnosticsMenuItem[] = [];
+
+  if (!snapshot.resolved) {
+    statusItems.push({
+      label: `$(error) 路径探测状态：${STATUS_LABELS.pathError}`,
+      description: '只读状态',
+      detail: snapshot.errorMessage
+        ? `未探测到 workbench.html：${snapshot.errorMessage}`
+        : '未探测到 workbench.html，请在扩展设置中手动指定安装目录或文件路径',
+      readOnly: true,
+    });
+  } else {
+    statusItems.push(
+      {
+        label: '$(search) 路径探测来源',
+        description: snapshot.source
+          ? PATH_SOURCE_LABELS[snapshot.source]
+          : '未知',
+        detail: snapshot.targetPath,
+        readOnly: true,
+      },
+      {
+        label: snapshot.isPatched
+          ? `$(pass-filled) 注入状态：${STATUS_LABELS.injected}`
+          : `$(circle-outline) 注入状态：${STATUS_LABELS.notInjected}`,
+        description: pendingReload ? '存在待重载更改' : '与当前磁盘一致',
+        readOnly: true,
+      },
+      {
+        label: snapshot.hasBackup
+          ? '$(shield) 纯净备份文件：已存在 (.teriri-backup)'
+          : '$(info) 纯净备份文件：尚未创建',
+        description: snapshot.hasBackup ? '支持一键安全还原' : '首次注入时将自动创建',
+        readOnly: true,
+      },
+    );
+  }
+
+  statusItems.push({
+    label: `$(checklist) 全局开关：${formatToggleStatus(config.enabled)}`,
+    description: `已启用模块：${countText}`,
+    detail: `配置自动联动：${formatToggleStatus(config.autoApplyOnConfigChange)}`,
+    readOnly: true,
+  });
+
+  const actionItems: DiagnosticsMenuItem[] = [];
+  if (snapshot.resolved && snapshot.targetPath) {
+    actionItems.push({
+      label: '$(copy) 复制目标 workbench.html 路径',
+      description: '点击复制到剪贴板',
+      detail: snapshot.targetPath,
+      actionId: 'copyPath',
+    });
+  }
+  actionItems.push(
+    {
+      label: '$(code) 预览当前生成的 CSS',
+      detail: '在新编辑器标签页中查看当前配置生成的完整 CSS（不修改 workbench.html）',
+      actionId: 'previewCss',
+    },
+    {
+      label: `$(gear) ${BUTTON_LABELS.openSettings}`,
+      detail: '修改自定义路径、重载策略或自动联动选项',
+      actionId: 'openSettings',
+    },
+  );
+
+  return [
+    separator('目标文件与注入状态'),
+    ...statusItems,
+    separator('快捷诊断操作'),
+    ...actionItems,
+  ];
+}
+
+/** 构造导出配置档案时的外部路径包含选项（不暴露原始配置键名） */
+export function buildExportPathChoiceItems(
+  customCssPath: string,
+): ExportPathChoiceItem[] {
+  return [
+    separator('外部自定义 CSS 路径处理方式'),
+    {
+      label: '$(shield) 不包含本地外部自定义 CSS 路径（推荐）',
+      description: '适合跨设备或团队共享，避免暴露本机路径',
+      include: false,
+    },
+    {
+      label: '$(file-code) 包含当前外部自定义 CSS 路径',
+      description: customCssPath,
+      include: true,
+    },
+  ];
+}
+
+/** 预设数值档位表（集中定义，确保单位排版统一无空格） */
+export const BLUR_PRESETS: readonly NumberPresetOption[] = [
+  { label: '0px（关闭模糊）', value: 0 },
+  { label: '6px（轻度模糊 · 轻量极速）', value: 6 },
+  { label: '12px（均衡默认）', value: 12 },
+  { label: '18px（明显毛玻璃）', value: 18 },
+  { label: '24px（极致毛玻璃）', value: 24 },
+  { label: '32px（重度磨砂）', value: 32 },
+] as const;
+
+export const OPACITY_PRESETS: readonly NumberPresetOption[] = [
+  { label: '0.08（极度通透）', value: 0.08 },
+  { label: '0.12（极致毛玻璃）', value: 0.12 },
+  { label: '0.2（均衡默认）', value: 0.2 },
+  { label: '0.35（适中可读）', value: 0.35 },
+  { label: '0.5（半透明偏实）', value: 0.5 },
+  { label: '0.75（高对比度）', value: 0.75 },
+] as const;
+
+export const BORDER_RADIUS_PRESETS: readonly NumberPresetOption[] = [
+  { label: '0px（直角风格）', value: 0 },
+  { label: '6px（微圆角）', value: 6 },
+  { label: '12px（均衡默认）', value: 12 },
+  { label: '16px（柔和圆角）', value: 16 },
+  { label: '20px（大圆角）', value: 20 },
+  { label: '24px（极致圆润）', value: 24 },
+] as const;
+
+export const BRIGHTNESS_PRESETS: readonly NumberPresetOption[] = [
+  { label: '85%（偏暗柔和）', value: 85 },
+  { label: '100%（原始亮度）', value: 100 },
+  { label: '115%（微亮通透）', value: 115 },
+  { label: '120%（均衡默认）', value: 120 },
+  { label: '135%（明亮清新）', value: 135 },
+  { label: '150%（高亮度）', value: 150 },
+] as const;
+
+export const SATURATE_PRESETS: readonly NumberPresetOption[] = [
+  { label: '80%（低饱和素雅）', value: 80 },
+  { label: '100%（原始饱和度）', value: 100 },
+  { label: '120%（均衡默认）', value: 120 },
+  { label: '140%（炫彩鲜明）', value: 140 },
+  { label: '150%（极致毛玻璃）', value: 150 },
+  { label: '180%（高饱和浓彩）', value: 180 },
+] as const;
+
+export type { MotionEasing, TabAnimationStyle, ThemeMode };

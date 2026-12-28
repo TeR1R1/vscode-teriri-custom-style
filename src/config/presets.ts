@@ -43,7 +43,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'commandPalette',
     configKey: 'modules.commandPalette',
     label: '命令面板与浮层弹窗',
-    description: 'Quick Input 命令框、顶部命令中心、查找替换、代码补全与悬停文档窗口',
+    description: 'Quick Input 命令框、顶部命令中心、查找替换、代码补全与悬停提示框',
   },
   {
     key: 'statusBar',
@@ -66,8 +66,8 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
   {
     key: 'menus',
     configKey: 'modules.menus',
-    label: '右键菜单与悬停气泡',
-    description: '右键菜单、上下文下拉菜单与悬停提示气泡的毛玻璃与入场动效',
+    label: '右键菜单与悬停提示框',
+    description: '右键菜单、上下文下拉菜单与悬停提示框的毛玻璃与入场动效',
   },
   {
     key: 'scrollbar',
@@ -124,7 +124,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'balanced',
     name: '均衡默认',
     summary: '平衡毛玻璃质感与动效流畅度（推荐）',
-    detail: '模糊 12px · 不透明度 0.2 · 圆角 12px · 流畅缓动 1.0x · 2px 单色光标（默认关闭光晕与分栏重排过渡）',
+    detail: '模糊 12px · 不透明度 0.2 · 圆角 12px · 流畅缓动 1.0x · 启用 13/14 模块（关闭窗口平滑平移过渡）· 2px 单色光标',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -161,7 +161,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'ultra-glass',
     name: '极致毛玻璃',
     summary: '更高模糊度、更低不透明度与更大圆角，通透感更强',
-    detail: '模糊 24px · 不透明度 0.12 · 饱和度 150% · 圆角 18px · 流畅缓动',
+    detail: '模糊 24px · 不透明度 0.12 · 饱和度 150% · 圆角 18px · 流畅缓动 · 缩放标签页 · 3px 单色发光光标 · 启用 13/14 模块（关闭窗口平滑平移过渡）',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -198,7 +198,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'lightweight',
     name: '轻量极速',
     summary: '关闭非核心重动效、缩短动画时长，适合低配设备与高频开发',
-    detail: '模糊 6px · 不透明度 0.45 · 利落缓动 0.55x · 关闭窗口/滚动/标签重动效',
+    detail: '模糊 6px · 不透明度 0.45 · 利落缓动 0.55x · 启用 8/14 模块（关闭侧边栏、标签页、滚动条、底部面板、副侧边栏与窗口平滑平移过渡）· 原生光标',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': false,
@@ -235,7 +235,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'static',
     name: '静态无动效',
     summary: '仅保留毛玻璃、圆角与排版美化，完全关闭所有过渡与关键帧动画',
-    detail: '动效已关闭 · 模糊 12px · 不透明度 0.25 · 圆角 12px · 保留原生光标',
+    detail: '动效已禁用 · 模糊 12px · 不透明度 0.25 · 圆角 12px · 启用 11/14 模块（关闭标签页、滚动条与窗口平滑平移过渡）· 原生光标',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -272,7 +272,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'vivid-classic',
     name: '炫彩经典',
     summary: '还原原始项目的彩虹流光光标、弹性非线性动效与完整视觉特性',
-    detail: '彩虹光标 4px + 光晕 · 弹性缓动 bouncy · 3D 翻转标签 · 分栏过渡与经典 Emoji 指示',
+    detail: '彩虹光标 4px + 光晕 · 弹性缓动 · 3D 翻转标签页 · 全开 14/14 模块与经典 Emoji 指示',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,

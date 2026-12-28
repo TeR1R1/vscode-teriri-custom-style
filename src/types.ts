@@ -142,12 +142,21 @@ export interface GenerateCssOptions {
   detectedColorTheme?: 'dark' | 'light';
 }
 
+/** 附加样式分段类型（不计入 14 个可开关 UI 区域模块） */
+export type ExtraStyleSection =
+  | 'cursor'
+  | 'typography'
+  | 'customCssFile'
+  | 'customCssInline';
+
 /** CSS 生成结果 */
 export interface GeneratedCssResult {
   /** 最终生成的完整 CSS 文本 */
   css: string;
-  /** 已启用的模块名称列表 */
-  enabledModules: string[];
+  /** 已启用的 UI 区域模块名称列表（严格仅包含 14 个可开关 UI 区域模块） */
+  enabledModules: Array<keyof ModuleToggleConfig>;
+  /** 已启用的附加样式分段列表（光标、排版、外部/内联自定义 CSS） */
+  extraSections: ExtraStyleSection[];
   /** 生成过程中产生的非致命告警（如自定义 CSS 文件不存在） */
   warnings: string[];
 }

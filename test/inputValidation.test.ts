@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 import {
+  parseValidatedCssColorInput,
   parseValidatedNumberInput,
+  validateCssColorInput,
   validateNumberInput,
 } from '../src/ui/inputValidation';
 
@@ -40,5 +42,18 @@ describe('数值输入校验器（ui/inputValidation）', () => {
 
     assert.equal(validateNumberInput('3', 0.2, 3), undefined);
     assert.equal(parseValidatedNumberInput('3', 0.2, 3), 3);
+  });
+
+  it('CSS 颜色输入校验器应接受合法色值并拦截空白、非法格式与注入载荷', () => {
+    for (const valid of ['#00e5ff', ' #ff3399 ', 'rgb(0, 229, 255)', 'cyan', 'rebeccapurple']) {
+      assert.equal(validateCssColorInput(valid), undefined);
+      assert.equal(parseValidatedCssColorInput(valid), valid.trim());
+    }
+
+    for (const invalid of ['', '   ', 'notacolor', 'red; } body { display: none; }', 'rgb(0,0,0))']) {
+      const msg = validateCssColorInput(invalid);
+      assert.ok(typeof msg === 'string' && msg.length > 0);
+      assert.equal(parseValidatedCssColorInput(invalid), undefined);
+    }
   });
 });
