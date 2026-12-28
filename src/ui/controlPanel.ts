@@ -11,6 +11,10 @@ import {
   TabAnimationStyle,
   ThemeMode,
 } from '../types';
+import {
+  parseValidatedNumberInput,
+  validateNumberInput,
+} from './inputValidation';
 
 const TAB_STYLE_LABELS: Record<TabAnimationStyle, string> = {
   flip: '3D 翻转入场 (flip)',
@@ -45,10 +49,30 @@ interface ActionQuickPickItem extends vscode.QuickPickItem {
  */
 export async function openControlPanel(service: StyleService): Promise<void> {
   const config = service.readConfig();
+  const snapshot = service.inspectInjectionStatus(config);
   const enabledCount = countEnabledModules(config.modules);
   const totalCount = MODULE_METADATA.length;
   const matchedPreset = detectMatchingPreset(config);
   const pendingSuffix = service.isPendingReload() ? '（待重载窗口）' : '';
+  const isEffectivelyEnabled =
+    config.enabled && snapshot.resolved && snapshot.isPatched;
+  const isNotInjected =
+    config.enabled && (!snapshot.resolved || !snapshot.isPatched);
+
+  let toggleLabel: string;
+  let toggleDetail: string;
+  if (isEffectivelyEnabled) {
+    toggleLabel = '$(pass-filled) 当前状态：已启用 — 点击禁用并还原';
+    toggleDetail = '禁用全局开关并安全还原原始 workbench.html';
+  } else if (isNotInjected) {
+    toggleLabel = '$(warning) 当前状态：配置已启用但未注入 — 点击立即应用';
+    toggleDetail = snapshot.resolved
+      ? '立即按当前配置生成并注入 Teriri 样式到 workbench.html'
+      : '尚未探测到 workbench.html，点击尝试应用或在设置中指定路径';
+  } else {
+    toggleLabel = '$(circle-slash) 当前状态：已禁用 — 点击启用并应用';
+    toggleDetail = '启用全局开关并重新生成注入 Teriri 样式';
+  }
 
   const items: ActionQuickPickItem[] = [
     {
@@ -56,13 +80,9 @@ export async function openControlPanel(service: StyleService): Promise<void> {
       kind: vscode.QuickPickItemKind.Separator,
     },
     {
-      label: config.enabled
-        ? '$(pass-filled) 当前状态：已启用 — 点击禁用并还原'
-        : '$(circle-slash) 当前状态：已禁用 — 点击启用并应用',
+      label: toggleLabel,
       description: pendingSuffix,
-      detail: config.enabled
-        ? '禁用全局开关并安全还原原始 workbench.html'
-        : '启用全局开关并重新生成注入 Teriri 样式',
+      detail: toggleDetail,
       action: () => service.toggleEnabled(),
     },
     {
@@ -440,18 +460,16 @@ async function adjustNumberSetting(
       title: opts.title,
       prompt: `请输入 ${opts.min} 到 ${opts.max} 之间的数值`,
       value: String(opts.current),
-      validateInput: (text) => {
-        const parsed = Number(text.trim());
-        if (!Number.isFinite(parsed) || parsed < opts.min || parsed > opts.max) {
-          return `请输入 ${opts.min}–${opts.max} 之间的有效数字`;
-        }
-        return undefined;
-      },
+      validateInput: (text) => validateNumberInput(text, opts.min, opts.max),
     });
     if (raw === undefined) {
       return;
     }
-    nextValue = Number(raw.trim());
+    const parsed = parseValidatedNumberInput(raw, opts.min, opts.max);
+    if (parsed === undefined) {
+      return;
+    }
+    nextValue = parsed;
   }
 
   await service.updateSettingsBatch(
@@ -537,18 +555,15 @@ async function adjustMotionFlow(service: StyleService): Promise<void> {
           title: '自定义动效时长倍率 (motion.durationScale)',
           prompt: '请输入 0.2 到 3 之间的倍率（小于 1 更快，大于 1 更慢）',
           value: String(config.motion.durationScale),
-          validateInput: (text) => {
-            const parsed = Number(text.trim());
-            if (!Number.isFinite(parsed) || parsed < 0.2 || parsed > 3) {
-              return '请输入 0.2–3 之间的有效数字';
-            }
-            return undefined;
-          },
+          validateInput: (text) => validateNumberInput(text, 0.2, 3),
         });
         if (raw === undefined) {
           return;
         }
-        const val = Number(raw.trim());
+        const val = parseValidatedNumberInput(raw, 0.2, 3);
+        if (val === undefined) {
+          return;
+        }
         await service.updateSettingsBatch(
           { 'motion.enabled': true, 'motion.durationScale': val },
           { applyAfter: true, reasonLabel: `已设置动效倍率为 ${val}x` },

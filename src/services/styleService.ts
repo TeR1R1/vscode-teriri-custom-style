@@ -29,6 +29,8 @@ export interface ApplyStyleOptions {
   forceEnableSetting?: boolean;
   /** 操作来源说明，用于拼接通知文案 */
   reasonLabel?: string;
+  /** 当目标文件内容无变更（noop）时是否静默返回（自动同步路径为 true） */
+  silentOnNoop?: boolean;
 }
 
 /**
@@ -209,7 +211,11 @@ export class StyleService implements vscode.Disposable {
   public async applyCurrentStyle(
     options: ApplyStyleOptions = {},
   ): Promise<void> {
-    const { forceEnableSetting = false, reasonLabel } = options;
+    const {
+      forceEnableSetting = false,
+      reasonLabel,
+      silentOnNoop = false,
+    } = options;
 
     if (forceEnableSetting) {
       await this.debouncedRunner.runSuppressed(async () => {
@@ -257,6 +263,17 @@ export class StyleService implements vscode.Disposable {
     }
 
     const result = applyCssToFile(resolved.workbenchHtmlPath, generated.css);
+    if (result.action === 'noop') {
+      this.refreshStatusBar(config);
+      if (!silentOnNoop) {
+        const prefix = reasonLabel ? `${reasonLabel}，` : '';
+        this.showNonBlockingInfo(
+          `${prefix}当前注入样式已是最新，无需重新加载窗口。`,
+        );
+      }
+      return;
+    }
+
     this.pendingReload = true;
     this.refreshStatusBar(config);
 
@@ -312,15 +329,16 @@ export class StyleService implements vscode.Disposable {
     );
   }
 
-  /** 一键切换启用/禁用状态 */
+  /** 一键切换启用/禁用状态（结合实际注入快照判定，避免未注入时误触发禁用还原） */
   public async toggleEnabled(): Promise<void> {
     const config = this.readConfig();
-    if (config.enabled) {
+    const snapshot = this.inspectInjectionStatus(config);
+    if (config.enabled && snapshot.resolved && snapshot.isPatched) {
       await this.disableAndRestore({ updateEnabledSetting: true });
     } else {
       await this.applyCurrentStyle({
         forceEnableSetting: true,
-        reasonLabel: '已切换为启用状态',
+        reasonLabel: config.enabled ? '已应用当前启用配置' : '已切换为启用状态',
       });
     }
   }
@@ -368,6 +386,7 @@ export class StyleService implements vscode.Disposable {
       event,
       config,
       previousEnabled,
+      isWindowFocused: vscode.window.state.focused,
     });
 
     if (action === 'none') {
@@ -393,7 +412,10 @@ export class StyleService implements vscode.Disposable {
       if (this.pendingAutoAction === 'restore') {
         await this.disableAndRestore({ updateEnabledSetting: false });
       } else {
-        await this.applyCurrentStyle({ reasonLabel: '检测到配置变更' });
+        await this.applyCurrentStyle({
+          reasonLabel: '检测到配置变更',
+          silentOnNoop: true,
+        });
       }
     } catch (error) {
       // 非阻塞展示错误弹窗，避免占用 DebouncedTaskRunner 运行锁阻断后续自动同步重试

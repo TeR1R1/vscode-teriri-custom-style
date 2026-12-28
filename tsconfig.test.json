@@ -3,8 +3,8 @@
   "compilerOptions": {
     "outDir": "out-test",
     "rootDir": ".",
-    "noUnusedLocals": false,
-    "noUnusedParameters": false
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   },
   "include": ["src/**/*.ts", "test/**/*.ts"],
   "exclude": ["node_modules", "dist", "out-test"]

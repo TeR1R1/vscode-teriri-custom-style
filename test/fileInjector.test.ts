@@ -7,10 +7,15 @@ import {
   applyCssToFile,
   cleanupAllInjectedFiles,
   getBackupPath,
+  getLockPath,
   readPersistedState,
   restoreFile,
 } from '../src/injector/fileInjector';
-import { classifyFsError, InjectorError } from '../src/injector/errors';
+import {
+  buildPermissionGuidance,
+  classifyFsError,
+  InjectorError,
+} from '../src/injector/errors';
 import { isHtmlPatched } from '../src/injector/htmlPatcher';
 
 const CLEAN_HTML = '<!DOCTYPE html><html><head><title>Code</title></head><body></body></html>\n';
@@ -199,10 +204,112 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
 
     const macErr = classifyFsError(eacces, '/Applications/Visual Studio Code.app/workbench.html', 'darwin');
     assert.equal(macErr.code, 'PERMISSION_DENIED');
-    assert.match(macErr.guidance, /sudo chown/);
+    assert.match(macErr.guidance, /sudo chown -R "\$\(whoami\)" "\/Applications\/Visual Studio Code\.app"/);
 
     const linuxErr = classifyFsError(eacces, '/usr/share/code/workbench.html', 'linux');
     assert.equal(linuxErr.code, 'PERMISSION_DENIED');
-    assert.match(linuxErr.guidance, /sudo chmod/);
+    assert.match(linuxErr.guidance, /sudo chown "\$\(whoami\)" "\/usr\/share\/code" "\/usr\/share\/code\/workbench\.html"/);
+    assert.match(linuxErr.guidance, /sudo chmod u\+w "\/usr\/share\/code" "\/usr\/share\/code\/workbench\.html"/);
+
+    const guidance = buildPermissionGuidance('/opt/windsurf/resources/app/workbench.html', 'linux');
+    assert.ok(guidance.includes('/opt/windsurf/resources/app'));
+  });
+
+  it('相同 CSS 重复注入应返回 noop 跳过写盘，且原子写入不残留临时文件与锁文件', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-noop-atomic-'));
+    const targetPath = path.join(tmpDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
+
+    try {
+      const first = applyCssToFile(targetPath, '.same { opacity: 1; }', { stateFilePath });
+      assert.equal(first.action, 'injected');
+      const contentAfterFirst = fs.readFileSync(targetPath, 'utf8');
+
+      const second = applyCssToFile(targetPath, '.same { opacity: 1; }', { stateFilePath });
+      assert.equal(second.action, 'noop');
+      assert.equal(second.backupCreated, false);
+      assert.equal(fs.readFileSync(targetPath, 'utf8'), contentAfterFirst);
+
+      // 目录中不应残留任何临时文件或锁文件
+      const entries = fs.readdirSync(tmpDir);
+      assert.ok(!entries.some((name) => name.includes('.teriri-tmp-')));
+      assert.ok(!entries.some((name) => name.endsWith('.teriri-lock')));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('目标文件内容为空时应拒绝创建备份并抛出 IO_ERROR', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-empty-guard-'));
+    const targetPath = path.join(tmpDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(targetPath, '   \n\t  ', 'utf8');
+
+    try {
+      assert.throws(
+        () => applyCssToFile(targetPath, '.a {}', { stateFilePath }),
+        (err: unknown) => {
+          assert.ok(err instanceof InjectorError);
+          assert.equal(err.code, 'IO_ERROR');
+          assert.match(err.message, /为空/);
+          return true;
+        },
+      );
+      assert.equal(fs.existsSync(getBackupPath(targetPath)), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('遗留的过期锁文件应被自动回收，注入与还原可正常完成', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-stale-lock-'));
+    const targetPath = path.join(tmpDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
+
+    const lockPath = getLockPath(targetPath);
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, createdAt: 0 }), 'utf8');
+    const staleDate = new Date(Date.now() - 30_000);
+    fs.utimesSync(lockPath, staleDate, staleDate);
+
+    try {
+      const res = applyCssToFile(targetPath, '.recovered {}', { stateFilePath });
+      assert.equal(res.action, 'injected');
+      assert.equal(fs.existsSync(lockPath), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('只读父目录首次注入失败时，权限指引应指向已存在的 targetPath 与父目录而非 .teriri-backup', () => {
+    if (process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)) {
+      return;
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-readonly-dir-'));
+    const targetPath = path.join(tmpDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
+    fs.chmodSync(tmpDir, 0o555);
+
+    try {
+      assert.throws(
+        () => applyCssToFile(targetPath, '.ro {}', { stateFilePath, platform: 'linux' }),
+        (err: unknown) => {
+          assert.ok(err instanceof InjectorError);
+          assert.equal(err.code, 'PERMISSION_DENIED');
+          assert.equal(err.targetPath, targetPath);
+          assert.ok(!err.guidance.includes('.teriri-backup'));
+          assert.ok(!err.guidance.includes('.teriri-lock'));
+          assert.ok(err.guidance.includes(tmpDir));
+          assert.ok(err.guidance.includes(targetPath));
+          return true;
+        },
+      );
+    } finally {
+      fs.chmodSync(tmpDir, 0o755);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

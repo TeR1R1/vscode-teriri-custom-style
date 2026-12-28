@@ -1,3 +1,5 @@
+import * as path from 'path';
+
 export type InjectorErrorCode =
   | 'PERMISSION_DENIED'
   | 'READ_ONLY_FS'
@@ -40,18 +42,23 @@ export function buildPermissionGuidance(
   targetPath: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
+  const parentDir =
+    platform === 'win32'
+      ? path.win32.dirname(targetPath)
+      : path.posix.dirname(targetPath);
+
   if (platform === 'win32') {
     return (
-      `请以管理员身份重新启动 VS Code 后再次执行命令；或右键打开目标文件所在目录属性，为当前用户授予“完全控制”权限（目标文件：${targetPath}）。`
+      `请以管理员身份重新启动 VS Code 后再次执行命令；或右键打开目标文件所在目录（${parentDir}）属性，为当前用户授予“完全控制”权限（目标文件：${targetPath}）。`
     );
   }
   if (platform === 'darwin') {
     return (
-      `请在终端执行以下命令为当前用户授予写入权限后重试：sudo chown -R "$(whoami)" "${targetPath}"`
+      `请在终端执行以下命令为当前用户授予目标目录写入权限后重试：sudo chown -R "$(whoami)" "${parentDir}"`
     );
   }
   return (
-    `请在终端执行以下命令授予当前用户写入权限后重试：sudo chown "$(whoami)" "${targetPath}" && sudo chmod u+w "${targetPath}"`
+    `请在终端执行以下命令为当前用户授予目标目录与文件写入权限后重试：sudo chown "$(whoami)" "${parentDir}" "${targetPath}" && sudo chmod u+w "${parentDir}" "${targetPath}"`
   );
 }
 

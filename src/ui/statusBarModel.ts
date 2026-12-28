@@ -9,7 +9,7 @@ import {
   MODULE_METADATA,
 } from '../config/presets';
 
-export type StatusBarState = 'enabled' | 'disabled' | 'pendingReload';
+export type StatusBarState = 'enabled' | 'notInjected' | 'disabled' | 'pendingReload';
 
 export interface StatusBarViewModel {
   visible: boolean;
@@ -40,9 +40,17 @@ export function buildStatusBarViewModel(params: {
     text = '$(refresh) Teriri: 待重载';
     stateLabel = '待重载（样式已写入，需重载窗口生效）';
   } else if (config.enabled) {
-    state = 'enabled';
-    text = '$(sparkle) Teriri: 已启用';
-    stateLabel = '已启用';
+    if (snapshot.resolved && snapshot.isPatched) {
+      state = 'enabled';
+      text = '$(sparkle) Teriri: 已启用';
+      stateLabel = '已启用';
+    } else {
+      state = 'notInjected';
+      text = '$(warning) Teriri: 未注入';
+      stateLabel = snapshot.resolved
+        ? '已开启配置，但尚未注入（点击应用样式）'
+        : '已开启配置，但未探测到 workbench.html（请检查路径设置）';
+    }
   } else {
     state = 'disabled';
     text = '$(circle-slash) Teriri: 已禁用';

@@ -8,6 +8,12 @@
         "kind": "build",
         "isDefault": true
       },
+      "problemMatcher": []
+    },
+    {
+      "type": "npm",
+      "script": "typecheck",
+      "group": "build",
       "problemMatcher": "$tsc"
     }
   ]

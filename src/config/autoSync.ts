@@ -45,14 +45,20 @@ export function hasStyleAffectingConfigChange(
 export type AutoSyncAction = 'apply' | 'restore' | 'none';
 
 /**
- * 根据当前配置、变更前启用状态与事件内容，决定是否需要自动触发样式应用或还原。
+ * 根据当前配置、变更前启用状态、窗口聚焦状态与事件内容，决定是否需要自动触发样式应用或还原。
  */
 export function shouldTriggerAutoApply(params: {
   event: ConfigChangeChecker;
   config: TeririStyleConfig;
   previousEnabled: boolean;
+  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口跳过自动写盘，避免多窗口重复同步） */
+  isWindowFocused?: boolean;
 }): AutoSyncAction {
-  const { event, config, previousEnabled } = params;
+  const { event, config, previousEnabled, isWindowFocused = true } = params;
+
+  if (!isWindowFocused) {
+    return 'none';
+  }
 
   if (!config.autoApplyOnConfigChange) {
     return 'none';
