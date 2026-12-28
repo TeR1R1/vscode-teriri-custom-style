@@ -90,13 +90,26 @@ function withFileLock<T>(
   while (!lockAcquired) {
     try {
       const fd = fs.openSync(lockPath, 'wx');
+      let writeSucceeded = false;
       try {
         fs.writeSync(
           fd,
           JSON.stringify({ pid: process.pid, createdAt: Date.now() }),
         );
+        writeSucceeded = true;
       } finally {
-        fs.closeSync(fd);
+        try {
+          fs.closeSync(fd);
+        } catch {
+          // 忽略关闭句柄异常，确保继续执行失败时的锁清理
+        }
+        if (!writeSucceeded) {
+          try {
+            fs.unlinkSync(lockPath);
+          } catch {
+            // 忽略锁文件清理异常，优先抛出原始写入错误
+          }
+        }
       }
       lockAcquired = true;
     } catch (error) {
@@ -315,7 +328,8 @@ export function applyCssToFile(
  * - 通过同目录跨进程文件锁串行化多窗口并发读写；
  * - 还原前先校验目标文件是否仍含有效注入标记：若目标文件已为纯净状态（如 VS Code 自动升级覆盖后的新版文件），
  *   禁止用陈旧备份覆写目标文件，仅清理陈旧备份与持久化路径记录并返回 noop；
- * - 若目标文件仍处于已注入状态，优先从备份原子还原，备份缺失时通过起止注释标记彻底清除注入区块。
+ * - 若目标文件仍处于已注入状态，优先从非空有效备份原子还原；若备份缺失或内容为空（如异常截断导致的损坏备份），
+ *   先尽力清理损坏备份并回退到通过起止注释标记彻底清除注入区块的安全还原路径。
  */
 export function restoreFile(
   targetPath: string,
@@ -375,29 +389,39 @@ export function restoreFile(
         ? removeCssFromHtml(backupContent).html
         : backupContent;
 
-      try {
-        writeFileAtomicSync(targetPath, cleanContent);
-      } catch (error) {
-        throw classifyFsError(error, targetPath, platform);
+      if (cleanContent.trim().length > 0) {
+        try {
+          writeFileAtomicSync(targetPath, cleanContent);
+        } catch (error) {
+          throw classifyFsError(error, targetPath, platform);
+        }
+
+        try {
+          fs.unlinkSync(backupPath);
+        } catch {
+          // 备份删除失败不影响主文件已还原的结果
+        }
+
+        forgetInjectedPath(targetPath, stateFilePath);
+
+        return {
+          action: 'restored',
+          targetPath,
+          backupPath,
+          backupCreated: false,
+        };
       }
 
+      // 备份内容为空或纯空白（如异常截断导致的损坏备份）：禁止用空内容覆写目标文件，
+      // 尽力清理损坏备份后回退到基于 currentContent 剥离注入区块的安全还原路径
       try {
         fs.unlinkSync(backupPath);
       } catch {
-        // 备份删除失败不影响主文件已还原的结果
+        // 损坏备份删除失败不影响后续通过注释标记安全还原主文件
       }
-
-      forgetInjectedPath(targetPath, stateFilePath);
-
-      return {
-        action: 'restored',
-        targetPath,
-        backupPath,
-        backupCreated: false,
-      };
     }
 
-    // 无备份文件时，直接剥离当前目标文件中的注入区块
+    // 无备份文件或备份已损坏时，直接剥离当前目标文件中的注入区块
     const { html: cleanedHtml, removed } = removeCssFromHtml(currentContent);
     if (!removed) {
       forgetInjectedPath(targetPath, stateFilePath);

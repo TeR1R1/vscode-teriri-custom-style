@@ -98,6 +98,31 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
+  it('当备份文件存在但内容为空或仅含空白时，restoreFile 不得覆写为空而应清理损坏备份并回退标记剥离还原', () => {
+    for (const corruptedBackup of ['', '   \n\t  ']) {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-empty-backup-'));
+      const targetPath = path.join(tmpDir, 'workbench.html');
+      const stateFilePath = path.join(tmpDir, 'state.json');
+      fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
+
+      try {
+        applyCssToFile(targetPath, '.v1 { opacity: 0.9; }', { stateFilePath });
+        const backupPath = getBackupPath(targetPath);
+        // 模拟异常截断导致 0 字节或纯空白损坏备份
+        fs.writeFileSync(backupPath, corruptedBackup, 'utf8');
+
+        const res = restoreFile(targetPath, { stateFilePath });
+        assert.equal(res.action, 'restored');
+        assert.equal(fs.readFileSync(targetPath, 'utf8'), CLEAN_HTML);
+        assert.equal(isHtmlPatched(fs.readFileSync(targetPath, 'utf8')), false);
+        assert.equal(fs.existsSync(backupPath), false);
+        assert.deepEqual(readPersistedState(stateFilePath).injectedPaths, []);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    }
+  });
+
   it('cleanupAllInjectedFiles 应批量还原所有已记录的注入路径（卸载钩子）', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-cleanup-'));
     const fileA = path.join(tmpDir, 'a.html');

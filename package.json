@@ -424,7 +424,7 @@
             "scope": "application",
             "default": "#00e5ff",
             "order": 5,
-            "description": "单色发光光标颜色值（仅在 teririStyle.cursor.style 设为 solid 时生效，支持任意合法 CSS 颜色）。"
+            "description": "自定义单色光标颜色值（仅在 teririStyle.cursor.style 设为 solid 时生效，支持任意合法 CSS 颜色）。"
           },
           "teririStyle.typography.uiFontFamily": {
             "type": "string",
