@@ -22,6 +22,7 @@ import {
   TeririStyleConfig,
 } from '../types';
 import { StatusBarController } from '../ui/statusBar';
+import { ReloadStrategyDispatcher } from './reloadStrategy';
 
 export interface ApplyStyleOptions {
   /** 是否在执行前强制将 teririStyle.enabled 置为 true */
@@ -40,6 +41,7 @@ export class StyleService implements vscode.Disposable {
   private pendingAutoAction: 'apply' | 'restore' = 'apply';
   private readonly debouncedRunner: DebouncedTaskRunner;
   private readonly statusBar: StatusBarController;
+  private readonly reloadDispatcher: ReloadStrategyDispatcher;
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.statusBar = new StatusBarController();
@@ -48,6 +50,17 @@ export class StyleService implements vscode.Disposable {
       () => this.executePendingAutoSync(),
       AUTO_APPLY_DEBOUNCE_MS,
     );
+    this.reloadDispatcher = new ReloadStrategyDispatcher({
+      showInformationMessage: (message, ...items) =>
+        vscode.window.showInformationMessage(message, ...items),
+      reloadWindow: () =>
+        vscode.commands.executeCommand('workbench.action.reloadWindow'),
+      onError: (error) => {
+        void this.reportError(error, '重载窗口').catch(() => {
+          // 忽略错误弹窗自身异常，避免产生未处理的 Promise 拒绝
+        });
+      },
+    });
     this.refreshStatusBar();
   }
 
@@ -220,14 +233,14 @@ export class StyleService implements vscode.Disposable {
       const result = restoreFile(resolved.workbenchHtmlPath);
       if (result.action === 'noop') {
         this.refreshStatusBar(config);
-        await vscode.window.showInformationMessage(
+        this.showNonBlockingInfo(
           '全局总开关 teririStyle.enabled 当前为关闭状态，且未检测到已注入样式。',
         );
         return;
       }
       this.pendingReload = true;
       this.refreshStatusBar(config);
-      await this.handleReloadStrategy(
+      this.handleReloadStrategy(
         config.reloadStrategy,
         '检测到全局总开关已关闭，已安全还原原始样式。',
       );
@@ -253,7 +266,7 @@ export class StyleService implements vscode.Disposable {
         ? `${prefix}已成功启用并注入样式（共启用 ${generated.enabledModules.length} 个模块）。`
         : `${prefix}已成功更新样式注入（共启用 ${generated.enabledModules.length} 个模块）。`;
 
-    await this.handleReloadStrategy(config.reloadStrategy, actionLabel);
+    this.handleReloadStrategy(config.reloadStrategy, actionLabel);
   }
 
   /**
@@ -285,7 +298,7 @@ export class StyleService implements vscode.Disposable {
     const result = restoreFile(resolved.workbenchHtmlPath);
     if (result.action === 'noop') {
       this.refreshStatusBar(config);
-      await vscode.window.showInformationMessage(
+      this.showNonBlockingInfo(
         '当前未检测到已注入的 Teriri 样式，无需还原。',
       );
       return;
@@ -293,7 +306,7 @@ export class StyleService implements vscode.Disposable {
 
     this.pendingReload = true;
     this.refreshStatusBar(config);
-    await this.handleReloadStrategy(
+    this.handleReloadStrategy(
       config.reloadStrategy,
       '已禁用 Teriri 样式并还原原始 workbench.html 文件。',
     );
@@ -383,7 +396,10 @@ export class StyleService implements vscode.Disposable {
         await this.applyCurrentStyle({ reasonLabel: '检测到配置变更' });
       }
     } catch (error) {
-      await this.reportError(error, '自动同步');
+      // 非阻塞展示错误弹窗，避免占用 DebouncedTaskRunner 运行锁阻断后续自动同步重试
+      void this.reportError(error, '自动同步').catch(() => {
+        // 忽略错误弹窗自身异常，避免产生未处理的 Promise 拒绝
+      });
     }
   }
 
@@ -395,35 +411,19 @@ export class StyleService implements vscode.Disposable {
       : 'dark';
   }
 
-  private async handleReloadStrategy(
+  private showNonBlockingInfo(message: string): void {
+    void Promise.resolve(vscode.window.showInformationMessage(message)).catch(
+      () => {
+        // 忽略信息通知自身异常，避免产生未处理的 Promise 拒绝
+      },
+    );
+  }
+
+  private handleReloadStrategy(
     strategy: ReloadStrategy,
     successSummary: string,
-  ): Promise<void> {
-    if (strategy === 'auto') {
-      await vscode.window.showInformationMessage(
-        `${successSummary}正在自动重新加载窗口以使更改生效…`,
-      );
-      await vscode.commands.executeCommand('workbench.action.reloadWindow');
-      return;
-    }
-
-    if (strategy === 'none') {
-      await vscode.window.showInformationMessage(
-        `${successSummary}请稍后手动重新加载窗口以使更改生效。`,
-      );
-      return;
-    }
-
-    const reloadBtn = '立即重载窗口';
-    const laterBtn = '稍后手动重载';
-    const choice = await vscode.window.showInformationMessage(
-      `${successSummary}需要重新加载窗口后生效。`,
-      reloadBtn,
-      laterBtn,
-    );
-    if (choice === reloadBtn) {
-      await vscode.commands.executeCommand('workbench.action.reloadWindow');
-    }
+  ): void {
+    this.reloadDispatcher.dispatch(strategy, successSummary);
   }
 
   public dispose(): void {

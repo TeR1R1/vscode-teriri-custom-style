@@ -99,4 +99,48 @@ describe('HTML 幂等注入与清理器（injector/htmlPatcher）', () => {
     const res2 = injectCssIntoHtml(bare, '.y {}');
     assert.equal(isHtmlPatched(res2.html), true);
   });
+
+  it('应对单一标记、起止标记倒序与畸形标记进行严格顺序校验', () => {
+    const onlyStart = `<html><head>${INJECTION_MARKERS.start}</head></html>`;
+    const onlyEnd = `<html><head>${INJECTION_MARKERS.end}</head></html>`;
+    const reversed = [
+      '<html>',
+      '<head>',
+      INJECTION_MARKERS.end,
+      '<title>VS Code</title>',
+      INJECTION_MARKERS.start,
+      '</head>',
+      '</html>',
+    ].join('\n');
+
+    assert.equal(isHtmlPatched(onlyStart), false);
+    assert.equal(isHtmlPatched(onlyEnd), false);
+    assert.equal(isHtmlPatched(reversed), false);
+
+    // 倒序或畸形标记不应触发错误移除
+    assert.deepEqual(removeCssFromHtml(reversed), { html: reversed, removed: false });
+
+    // 倒序标记不应被误判为已注入，再次注入时应按未注入路径在 </head> 前插入完整区块
+    const injectedAfterReversed = injectCssIntoHtml(reversed, '.safe { opacity: 1; }');
+    assert.equal(injectedAfterReversed.wasAlreadyPatched, false);
+    assert.equal(isHtmlPatched(injectedAfterReversed.html), true);
+    assert.ok(injectedAfterReversed.html.includes('.safe { opacity: 1; }'));
+
+    // 倒序残留的 END 之后存在合法 START...END 配对时，应准确识别并移除有效区块
+    const reversedThenValid = [
+      '<html>',
+      '<head>',
+      INJECTION_MARKERS.end,
+      INJECTION_MARKERS.start,
+      '<style id="teriri-custom-style">.valid { color: cyan; }</style>',
+      INJECTION_MARKERS.end,
+      '</head>',
+      '</html>',
+    ].join('\n');
+    assert.equal(isHtmlPatched(reversedThenValid), true);
+    const cleaned = removeCssFromHtml(reversedThenValid);
+    assert.equal(cleaned.removed, true);
+    assert.ok(!cleaned.html.includes('.valid { color: cyan; }'));
+    assert.equal(isHtmlPatched(cleaned.html), false);
+  });
 });

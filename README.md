@@ -21,14 +21,14 @@
 
 - **零外部依赖，独立注入与安全还原**
   - 内置跨平台 `workbench.html`（兼容 `workbench.esm.html`）自动探测引擎，支持 Windows / macOS / Linux 下的 VS Code、VS Code Insiders、VSCodium、Cursor 与 Windsurf。
-  - 首次注入及编辑器版本升级覆盖后自动创建纯净备份（`.teriri-backup`）；使用明确起止注释标记实现幂等更新与字节级干净移除，并在卸载扩展时自动执行还原清理。
+  - 首次注入及编辑器版本升级覆盖后自动创建纯净备份（`.teriri-backup`）；使用严格顺序校验的起止注释标记实现幂等更新与字节级干净移除，并在编辑器升级后的禁用/卸载场景自动识别新版纯净文件、仅清理陈旧备份而不覆写新版宿主文件。
 - **便捷交互体验与实时诊断**
   - **快捷控制面板（QuickPick）**：一站式完成启用/禁用切换、预设切换、11 个模块多选开关、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格/主题模式/侧边栏 Emoji 指示快捷调节，以及路径诊断与 **CSS 实时预览**。
   - **预览当前生成的 CSS**：无需修改 `workbench.html`，可随时在新标签页查看当前配置与主题状态生成的完整 CSS，方便排查自定义 CSS、模块开关与主题变量效果。
   - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `已禁用` / `待重载`），悬停提示已启用模块数、当前预设与注入状态，点击直接打开控制面板。
-  - **配置变更自动联动**：修改 `teririStyle.*` 设置后自动防抖（600ms）重新生成并注入样式；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
+  - **配置变更自动联动**：修改 `teririStyle.*` 设置后自动防抖（600ms）重新生成并注入样式，重载提示与错误弹窗采用非阻塞派发并支持并发弹窗去重；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
 - **多主题语义适配、纯合成层性能与无障碍友好**
-  - **原生主题与高对比度支持**：基于 VS Code 原生语义令牌（`--vscode-editorWidget-background`、`--vscode-menu-background`、`--vscode-widget-border`、`--vscode-contrastBorder` 等）动态派生毛玻璃与边框色调，完整适配深色（`vs-dark`）、浅色（`vs`，亮度自动收敛至 `<= 105%`）及高对比度（`hc-black` / `hc-light`）主题；关键字光效采用 `currentColor` 避免浅色主题对比度失真。
+  - **原生主题与高对比度双向防护**：基于 VS Code 原生语义令牌（`--vscode-editorWidget-background`、`--vscode-menu-background`、`--vscode-widget-border`、`--vscode-contrastBorder` 等）动态派生并在 `.monaco-workbench` 作用域实时重算复合 CSS 变量，完整适配深色（`vs-dark`，低半径柔和文字发光）、浅色（`vs`，亮度收敛至 `<= 105%` 且关闭文字发光晕染）及高对比度（`hc-black` / `hc-light`，在 `auto` / `dark` / `light` 模式下均强制使用不透明原生背景并关闭模糊、投影、文字与光标光晕）主题。
   - **纯合成层动画与低开销默认策略**：核心列表与交互动效优先使用纯合成层属性（`transform` / `opacity`），移除全屏模糊遮罩与非合成层宽度收缩；悬停提示窗内置横向防溢出约束（`max-width: min(80vw, 720px)` + `overflow-wrap: anywhere`）；`teririStyle.modules.windowTransition` 默认关闭以降低窗口缩放时的布局重排开销。
   - **高度可定制与安全校验**：11 个 UI 区域模块可独立开关，内置 3 套标签页入场动效（`flip` / `scale` / `slide`）、3 种光标风格（`rainbow` / `solid` / `default`），支持 `prefers-reduced-motion` 无障碍降级、CSS 插值安全清洗以及内联/外部自定义 CSS 扩展。
 
@@ -132,7 +132,7 @@
 
 | 预设名称 | 适用场景 | 核心参数特点 |
 | --- | --- | --- |
-| **均衡默认** | 绝大多数日常开发场景（推荐） | 模糊 `12px`、不透明度 `0.2`、圆角 `12px`、流畅缓动 `1.0x`、启用 10 个核心模块（默认关闭分栏重排过渡与侧边栏 Emoji 指示）、彩虹光标 |
+| **均衡默认** | 绝大多数日常开发场景（推荐） | 模糊 `12px`、不透明度 `0.2`、圆角 `12px`、流畅缓动 `1.0x`、启用 10 个核心模块（默认关闭分栏重排过渡与侧边栏 Emoji 指示）、`2px` 单色光标（默认关闭光晕） |
 | **极致毛玻璃** | 追求通透磨砂玻璃视觉层次 | 模糊 `24px`、不透明度 `0.12`、饱和度 `150%`、圆角 `18px`、缩放标签页动效、单色发光光标（关闭分栏重排过渡与侧边栏 Emoji 指示） |
 | **轻量极速** | 低配设备或追求极速响应的高频开发 | 模糊 `6px`、不透明度 `0.45`、利落缓动 `0.55x`、关闭窗口/滚动/侧边栏/标签页重动效、原生光标 |
 | **静态无动效** | 仅需毛玻璃与排版美化、不希望任何动画 | `motion.enabled = false`、模糊 `12px`、不透明度 `0.25`、圆角 `12px`、原生光标 |
@@ -216,12 +216,12 @@
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `teririStyle.theme.mode` | `'auto' \| 'dark' \| 'light'` | `'auto'` | 毛玻璃与阴影的深浅色及高对比度适配策略（`auto` 通过纯 CSS 随当前 VS Code 主题实时切换，无需重载窗口） |
-| `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'rainbow'` | 光标风格：彩虹流光 / 自定义单色发光 / 原生光标 |
-| `teririStyle.cursor.width` | `number` | `3` | 自定义光标宽度（`1–8` px，`default` 模式下不生效） |
-| `teririStyle.cursor.glow` | `boolean` | `true` | 是否启用光标柔和发光光晕（`default` 模式下不生效） |
+| `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'solid'` | 光标风格：自定义单色光标（默认）/ 彩虹流光 / 原生光标 |
+| `teririStyle.cursor.width` | `number` | `2` | 自定义光标宽度（`1–8` px，`default` 模式下不生效） |
+| `teririStyle.cursor.glow` | `boolean` | `false` | 是否启用光标柔和发光光晕（默认关闭，`default` 模式下不生效） |
 | `teririStyle.cursor.color` | `string` | `'#00e5ff'` | 单色发光光标颜色（仅 `cursor.style = 'solid'` 时生效） |
 | `teririStyle.typography.uiFontFamily` | `string` | `""` | 自定义 VS Code 主界面字体族；留空保持系统默认 |
-| `teririStyle.typography.hoverFontFamily` | `string` | `"\"JetBrains Mono\", \"霞鹜文楷等宽\", monospace"` | 代码悬停提示框字体族；留空继承编辑器默认 |
+| `teririStyle.typography.hoverFontFamily` | `string` | `""` | 代码悬停提示框字体族；默认留空以继承 VS Code 原生字体 |
 | `teririStyle.typography.keywordHighlightSelector` | `string` | `'span.mtk8'` | 关键字高亮光效 Token 选择器；留空可禁用关键字光效 |
 | `teririStyle.sidebar.showEmojiIndicator` | `boolean` | `false` | 是否在资源管理器选中或悬停文件项右侧显示经典 Emoji 指示图标（🔍 / 👈）；默认关闭以保持文件树简洁对齐 |
 
@@ -256,7 +256,9 @@
   - **注意 Snap / Flatpak 只读沙箱**：Snap（`/snap/code/...`）挂载为只读文件系统（`EROFS`），无法直接修改内部 HTML；建议改用官方 `.deb` / `.rpm` / `.tar.gz` 包安装。
 
 ### 2. VS Code 版本升级后样式失效
-VS Code 升级时会用新版纯净文件覆盖 `workbench.html`。升级完成后只需点击状态栏按钮或执行 **`Teriri 样式: 重新应用样式`**，扩展会自动将新版纯净文件刷新为新备份并重新注入。
+VS Code 升级时会用新版纯净文件覆盖 `workbench.html`。升级完成后：
+- 若继续使用：点击状态栏按钮或执行 **`Teriri 样式: 重新应用样式`**，扩展会自动将新版纯净文件刷新为新备份并重新注入；
+- 若选择禁用或卸载：扩展在还原前会先校验目标文件注入状态，识别到新版纯净文件后不会用旧版 `.teriri-backup` 覆写宿主文件，仅自动清理陈旧备份与状态记录。
 
 ### 3. 便携版、自定义目录或 Cursor / VSCodium / Insiders 未被自动识别
 在设置中配置 `teririStyle.workbenchHtmlPath`，可直接填写：

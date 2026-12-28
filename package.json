@@ -160,7 +160,7 @@
             "type": "boolean",
             "default": true,
             "order": 3,
-            "description": "启用编辑器区域样式与动效（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑导航动画、提示灯泡平滑移动、编辑器侧边阴影与关键字光效）。"
+            "description": "启用编辑器区域样式与动效（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑导航动画、提示灯泡平滑移动与关键字光效）。"
           },
           "teririStyle.modules.tabs": {
             "type": "boolean",
@@ -365,27 +365,27 @@
               "default"
             ],
             "enumDescriptions": [
-              "彩虹流光渐变光标（rainbow，经典效果）",
-              "自定义单色发光光标（solid）",
+              "彩虹流光渐变光标（rainbow，经典炫彩效果）",
+              "自定义单色光标（solid，默认）",
               "保留编辑器原生光标样式（default）"
             ],
-            "default": "rainbow",
+            "default": "solid",
             "order": 2,
             "description": "编辑器光标视觉与动效风格。"
           },
           "teririStyle.cursor.width": {
             "type": "number",
-            "default": 3,
+            "default": 2,
             "minimum": 1,
             "maximum": 8,
             "order": 3,
-            "description": "自定义光标宽度（单位：px，范围 1–8，默认 3；当光标风格为 default 时不生效）。"
+            "description": "自定义光标宽度（单位：px，范围 1–8，默认 2；当光标风格为 default 时不生效）。"
           },
           "teririStyle.cursor.glow": {
             "type": "boolean",
-            "default": true,
+            "default": false,
             "order": 4,
-            "description": "是否启用光标柔和发光光晕效果（当光标风格为 default 时不生效）。"
+            "description": "是否启用光标柔和发光光晕效果（默认关闭，当光标风格为 default 时不生效）。"
           },
           "teririStyle.cursor.color": {
             "type": "string",
@@ -401,9 +401,9 @@
           },
           "teririStyle.typography.hoverFontFamily": {
             "type": "string",
-            "default": "\"JetBrains Mono\", \"霞鹜文楷等宽\", monospace",
+            "default": "",
             "order": 7,
-            "description": "代码悬停提示框（Hover）使用的字体族；留空则继承编辑器默认字体。"
+            "description": "代码悬停提示框（Hover）使用的字体族；默认留空以继承 VS Code 原生字体。"
           },
           "teririStyle.typography.keywordHighlightSelector": {
             "type": "string",

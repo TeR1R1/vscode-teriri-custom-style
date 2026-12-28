@@ -7,6 +7,11 @@ import {
   hasStyleAffectingConfigChange,
   shouldTriggerAutoApply,
 } from '../src/config/autoSync';
+import {
+  RELOAD_LATER_BUTTON,
+  RELOAD_NOW_BUTTON,
+  ReloadStrategyDispatcher,
+} from '../src/services/reloadStrategy';
 import { buildStatusBarViewModel } from '../src/ui/statusBarModel';
 
 function createMockEvent(changedSections: string[]): ConfigChangeChecker {
@@ -195,5 +200,111 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     assert.equal(disabledHiddenVm.visible, false);
     assert.equal(disabledHiddenVm.state, 'disabled');
     assert.match(disabledHiddenVm.text, /已禁用/);
+  });
+
+  it('prompt 模式下通知未决期间不得阻塞 DebouncedTaskRunner 后续配置同步，且并发同步不重复弹窗', async () => {
+    const promptResolvers: Array<(choice: string | undefined) => void> = [];
+    let reloadCount = 0;
+    let appliedCount = 0;
+
+    const dispatcher = new ReloadStrategyDispatcher({
+      showInformationMessage: () =>
+        new Promise<string | undefined>((resolve) => {
+          promptResolvers.push(resolve);
+        }),
+      reloadWindow: async () => {
+        reloadCount += 1;
+      },
+    });
+
+    const runner = new DebouncedTaskRunner(async () => {
+      appliedCount += 1;
+      dispatcher.dispatch('prompt', `第 ${appliedCount} 次同步完成。`);
+    }, 15);
+
+    // 第一次配置变更触发同步并弹出未决的 prompt 通知
+    runner.schedule();
+    await sleep(40);
+    assert.equal(appliedCount, 1);
+    assert.equal(promptResolvers.length, 1);
+    assert.equal(dispatcher.isPromptOpen, true);
+    assert.equal(reloadCount, 0);
+
+    // 通知仍未关闭期间，第二次配置变更必须立即执行完成（running 锁已释放），且不再重复堆叠第二个弹窗
+    runner.schedule();
+    await sleep(40);
+    assert.equal(appliedCount, 2);
+    assert.equal(promptResolvers.length, 1);
+    assert.equal(dispatcher.isPromptOpen, true);
+
+    // 用户点击“立即重载窗口”后触发重载，并在 finally 中复位去重状态位
+    promptResolvers[0](RELOAD_NOW_BUTTON);
+    await sleep(10);
+    assert.equal(reloadCount, 1);
+    assert.equal(dispatcher.isPromptOpen, false);
+
+    // 状态位复位后，后续同步可再次弹出确认通知；选择“稍后手动重载”不触发重载
+    runner.schedule();
+    await sleep(40);
+    assert.equal(appliedCount, 3);
+    assert.equal(promptResolvers.length, 2);
+    promptResolvers[1](RELOAD_LATER_BUTTON);
+    await sleep(10);
+    assert.equal(reloadCount, 1);
+    assert.equal(dispatcher.isPromptOpen, false);
+
+    runner.dispose();
+  });
+
+  it('auto 模式应非阻塞发送通知并立即触发 reloadWindow，none 模式应立即返回且不触发重载', async () => {
+    let infoMessageCount = 0;
+    let reloadCount = 0;
+    const neverResolving = new Promise<string | undefined>(() => {
+      // 模拟无按钮通知长时间未关闭
+    });
+
+    const dispatcher = new ReloadStrategyDispatcher({
+      showInformationMessage: () => {
+        infoMessageCount += 1;
+        return neverResolving;
+      },
+      reloadWindow: async () => {
+        reloadCount += 1;
+      },
+    });
+
+    dispatcher.dispatch('auto', '已更新样式。');
+    assert.equal(infoMessageCount, 1);
+    assert.equal(reloadCount, 1);
+
+    dispatcher.dispatch('none', '已更新样式。');
+    assert.equal(infoMessageCount, 2);
+    assert.equal(reloadCount, 1);
+  });
+
+  it('prompt 模式遇到通知或重载异常时应捕获错误并可靠复位去重状态位', async () => {
+    const capturedErrors: unknown[] = [];
+
+    const failPromptDispatcher = new ReloadStrategyDispatcher({
+      showInformationMessage: () => Promise.reject(new Error('通知异常')),
+      reloadWindow: async () => undefined,
+      onError: (err) => capturedErrors.push(err),
+    });
+
+    failPromptDispatcher.dispatch('prompt', '测试异常。');
+    await sleep(10);
+    assert.equal(capturedErrors.length, 1);
+    assert.equal(failPromptDispatcher.isPromptOpen, false);
+
+    const failReloadDispatcher = new ReloadStrategyDispatcher({
+      showInformationMessage: async () => RELOAD_NOW_BUTTON,
+      reloadWindow: () => Promise.reject(new Error('重载命令失败')),
+      onError: (err) => capturedErrors.push(err),
+    });
+
+    failReloadDispatcher.dispatch('prompt', '测试重载失败。');
+    await sleep(10);
+    assert.equal(capturedErrors.length, 2);
+    assert.equal(failReloadDispatcher.isPromptOpen, false);
   });
 });
