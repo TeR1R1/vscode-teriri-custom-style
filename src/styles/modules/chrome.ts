@@ -5,10 +5,14 @@ export function buildStatusBarModule(config: TeririStyleConfig): string {
   const parts: string[] = [
     '/* === 模块：底部状态栏 === */',
     'footer.part.statusbar {',
-    '  backdrop-filter: var(--teriri-backdrop-soft);',
+    '  background-color: var(--teriri-statusbar-bg, var(--teriri-chrome-bg)) !important;',
+    '  backdrop-filter: var(--teriri-backdrop-subtle);',
     '  border-top: 1px solid var(--teriri-border-color);',
+    '  border-top-left-radius: var(--teriri-radius-sm);',
+    '  border-top-right-radius: var(--teriri-radius-sm);',
     '}',
-    'footer.part.statusbar .statusbar-item > a {',
+    'footer.part.statusbar .statusbar-item > a,',
+    'footer.part.statusbar .statusbar-item > span.statusbar-item-label {',
     '  border-radius: var(--teriri-list-radius);',
     ...(config.motion.enabled
       ? [
@@ -20,7 +24,8 @@ export function buildStatusBarModule(config: TeririStyleConfig): string {
 
   if (config.motion.enabled) {
     parts.push(
-      'footer.part.statusbar .statusbar-item > a:hover {',
+      'footer.part.statusbar .statusbar-item > a:hover,',
+      'footer.part.statusbar .statusbar-item > span.statusbar-item-label:hover {',
       '  transform: translateY(-1px);',
       '}',
     );
@@ -29,14 +34,31 @@ export function buildStatusBarModule(config: TeririStyleConfig): string {
   return parts.join('\n');
 }
 
-/** 模块：左侧活动栏 */
+/** 模块：活动栏（兼容左/右/顶/底全部布局位置） */
 export function buildActivityBarModule(config: TeririStyleConfig): string {
   const parts: string[] = [
-    '/* === 模块：左侧活动栏 === */',
-    '.part.activitybar {',
-    '  backdrop-filter: var(--teriri-backdrop-soft);',
+    '/* === 模块：活动栏（左/右/顶/底全布局适配） === */',
+    '.part.activitybar,',
+    '.part.sidebar > .header-or-footer > .composite-bar-container {',
+    '  background-color: var(--teriri-activitybar-bg, var(--teriri-chrome-bg)) !important;',
+    '  backdrop-filter: var(--teriri-backdrop-subtle);',
     '}',
-    '.part.activitybar .action-item .action-label {',
+    '.part.activitybar.left {',
+    '  border-right: 1px solid var(--teriri-border-color);',
+    '}',
+    '.part.activitybar.right {',
+    '  border-left: 1px solid var(--teriri-border-color);',
+    '}',
+    '.part.activitybar.top,',
+    '.part.sidebar > .header.header-or-footer > .composite-bar-container {',
+    '  border-bottom: 1px solid var(--teriri-border-color);',
+    '}',
+    '.part.activitybar.bottom,',
+    '.part.sidebar > .footer.header-or-footer > .composite-bar-container {',
+    '  border-top: 1px solid var(--teriri-border-color);',
+    '}',
+    '.part.activitybar .action-item .action-label,',
+    '.part.sidebar > .header-or-footer > .composite-bar-container .action-item .action-label {',
     '  border-radius: var(--teriri-list-radius);',
     ...(config.motion.enabled
       ? [
@@ -48,10 +70,12 @@ export function buildActivityBarModule(config: TeririStyleConfig): string {
 
   if (config.motion.enabled) {
     parts.push(
-      '.part.activitybar .action-item:hover .action-label {',
+      '.part.activitybar .action-item:hover .action-label,',
+      '.part.sidebar > .header-or-footer > .composite-bar-container .action-item:hover .action-label {',
       '  transform: scale(1.1);',
       '}',
-      '.part.activitybar .action-item.checked .action-label {',
+      '.part.activitybar .action-item.checked .action-label,',
+      '.part.sidebar > .header-or-footer > .composite-bar-container .action-item.checked .action-label {',
       '  transform: scale(1.06);',
       '}',
     );

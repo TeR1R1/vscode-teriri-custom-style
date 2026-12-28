@@ -154,7 +154,7 @@
             "scope": "application",
             "default": true,
             "order": 1,
-            "description": "启用毛玻璃与背景透明基础支持（窗口透明容器、底色统一、面板顶部圆角与基础列表行圆角）。"
+            "description": "启用毛玻璃与背景透明基础支持（窗口透明容器、底色统一、四向面板圆角与基础列表行圆角）。"
           },
           "teririStyle.modules.sidebar": {
             "type": "boolean",
@@ -196,7 +196,7 @@
             "scope": "application",
             "default": true,
             "order": 7,
-            "description": "启用左侧活动栏图标过渡、微透明背景与选中高亮动效。"
+            "description": "启用活动栏（左/右/顶/底布局）图标过渡、微透明背景、分隔边框与选中高亮动效。"
           },
           "teririStyle.modules.notifications": {
             "type": "boolean",

@@ -1,7 +1,7 @@
 import { TeririStyleConfig } from '../../types';
 
 /** 模块：毛玻璃与基础透明支撑 */
-export function buildGlassmorphismModule(config: TeririStyleConfig): string {
+export function buildGlassmorphismModule(_config?: TeririStyleConfig): string {
   const parts: string[] = [
     '/* === 模块：毛玻璃与透明背景基础支持 === */',
     '.monaco-workbench {',
@@ -11,15 +11,25 @@ export function buildGlassmorphismModule(config: TeririStyleConfig): string {
     '  border-radius: var(--teriri-list-radius);',
     '}',
     '.title.tabs.show-file-icons,',
-    '.tabs-and-actions-container,',
-    '.monaco-scrollable-element,',
-    '.context-view {',
+    '.tabs-and-actions-container {',
     '  background-color: transparent !important;',
-    '  border-radius: calc(var(--teriri-radius) * 0.67);',
+    '  border-radius: var(--teriri-radius-sm);',
     '}',
     '.part.panel.basepanel.bottom.pane-composite-part .composite.title.has-composite-bar {',
     '  border-top-left-radius: var(--teriri-panel-radius);',
     '  border-top-right-radius: var(--teriri-panel-radius);',
+    '}',
+    '.part.panel.basepanel.top.pane-composite-part .composite.title.has-composite-bar {',
+    '  border-bottom-left-radius: var(--teriri-panel-radius);',
+    '  border-bottom-right-radius: var(--teriri-panel-radius);',
+    '}',
+    '.part.panel.basepanel.left.pane-composite-part .composite.title.has-composite-bar {',
+    '  border-top-right-radius: var(--teriri-panel-radius);',
+    '  border-bottom-right-radius: var(--teriri-panel-radius);',
+    '}',
+    '.part.panel.basepanel.right.pane-composite-part .composite.title.has-composite-bar {',
+    '  border-top-left-radius: var(--teriri-panel-radius);',
+    '  border-bottom-left-radius: var(--teriri-panel-radius);',
     '}',
     'div.monaco-inputbox {',
     '  background-color: transparent !important;',
@@ -28,20 +38,6 @@ export function buildGlassmorphismModule(config: TeririStyleConfig): string {
     '  --separator-border: var(--teriri-border-color);',
     '}',
   ];
-
-  if (config.motion.enabled) {
-    parts.push(
-      '',
-      '.monaco-scrollable-element {',
-      '  animation: teririScrollableIn var(--teriri-duration-quick) var(--teriri-easing);',
-      '}',
-      '@keyframes teririScrollableIn {',
-      '  0% { opacity: 0; transform: scale(0.95); }',
-      '  40% { opacity: 1; transform: scale(1.01); }',
-      '  100% { opacity: 1; transform: scale(1); }',
-      '}',
-    );
-  }
 
   return parts.join('\n');
 }

@@ -81,7 +81,8 @@ describe('样式生成器（styles/generator）', () => {
     );
     const result = generateCss(config);
 
-    assert.match(result.css, /backdrop-filter:\s*var\(--teriri-backdrop\)/);
+    assert.match(result.css, /backdrop-filter:\s*var\(--teriri-backdrop-elevated\)/);
+    assert.match(result.css, /backdrop-filter:\s*var\(--teriri-backdrop-subtle\)/);
     assert.doesNotMatch(result.css, /@keyframes\b/);
     assert.doesNotMatch(result.css, /@media \(prefers-reduced-motion: reduce\)/);
   });
@@ -173,7 +174,7 @@ describe('样式生成器（styles/generator）', () => {
       }),
     );
     const result = generateCss(maliciousConfig, { assetsRoot: REPO_ROOT });
-    assert.doesNotMatch(result.css, /display:\s*none/);
+    assert.doesNotMatch(result.css, /body\s*\{\s*display:\s*none/);
     assert.doesNotMatch(result.css, /<\/style/i);
     assert.match(result.css, /background:\s*#00e5ff !important;/);
     assert.match(result.css, /span\.mtk8 \{/);
@@ -224,7 +225,7 @@ describe('样式生成器（styles/generator）', () => {
     }
   });
 
-  it('悬停窗应具备横向防溢出约束，命令面板遮罩移除全屏 blur，列表移除 width 收缩', () => {
+  it('悬停窗应具备断行保护且不覆写原生宽高，命令面板遮罩移除全屏 blur，列表移除 width 收缩', () => {
     const config = parseConfig(
       createMapConfigReader({
         'modules.windowTransition': true,
@@ -232,19 +233,19 @@ describe('样式生成器（styles/generator）', () => {
     );
     const result = generateCss(config, { assetsRoot: REPO_ROOT });
 
-    // 悬停窗横向溢出保护
-    assert.match(
-      result.css,
-      /\.monaco-hover:not\(\.hidden\) \{[\s\S]*?max-width:\s*min\(80vw, 720px\) !important;/,
-    );
+    // 悬停窗断行保护（不再强制覆写宽高与外层滚动条，以兼容可拖拽缩放）
     assert.match(result.css, /overflow-wrap:\s*anywhere;/);
+    assert.doesNotMatch(
+      result.css,
+      /\.monaco-hover:not\(\.hidden\) \{[^}]*(?:width:\s*fit-content|max-width:|max-height:|overflow-[xy]:\s*auto)/,
+    );
 
     // 移除 210vw/210vh 与全屏 filter: blur
     assert.doesNotMatch(result.css, /210vw/);
     assert.doesNotMatch(result.css, /210vh/);
     assert.doesNotMatch(
       result.css,
-      /div\.quick-input-widget::after \{[^}]*filter:\s*blur/,
+      /div\.quick-input-widget::after/,
     );
 
     // 移除非合成层 width: 97%/98% 与非法 transition: translateX
@@ -511,10 +512,10 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(css, /transition:\s*[^;]*\b(?:top|left|height)\b/);
     assert.doesNotMatch(css, /resizableContentHoverWidget/);
 
-    // 粘性滚动头与补全弹窗降级为低开销模糊
+    // 粘性滚动头与补全弹窗使用 Subtle 低开销模糊档
     assert.match(
       css,
-      /div\.sticky-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-soft\);/,
+      /div\.sticky-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
     );
     assert.doesNotMatch(
       css,
@@ -522,7 +523,7 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.match(
       css,
-      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.overflowingOverlayWidgets \.suggest-details \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-soft\);/,
+      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.overflowingOverlayWidgets \.suggest-details \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
     );
 
     // prefers-reduced-motion 严禁使用 .monaco-workbench * 全局通配符
@@ -603,5 +604,163 @@ describe('样式生成器（styles/generator）', () => {
     assert.equal(sanitizeCssColor('rgb(0, 0, 0) red', '#00e5ff'), '#00e5ff');
     assert.equal(sanitizeCssColor('rgb(0, 0, 0) extra()', '#00e5ff'), '#00e5ff');
     assert.equal(sanitizeCssColor('color()', '#00e5ff'), '#00e5ff');
+  });
+
+  it('两档浮层表面令牌、统一间距与小圆角令牌、四向面板圆角及常驻栏表面令牌应完整生效', () => {
+    const config = parseConfig(createMapConfigReader({}));
+    const { css } = generateCss(config);
+
+    // :root 定义两档语义化毛玻璃、统一间距、整数小圆角与常驻栏表面令牌
+    assert.match(css, /--teriri-backdrop-elevated:\s*var\(--teriri-backdrop-strong\);/);
+    assert.match(css, /--teriri-backdrop-subtle:\s*var\(--teriri-backdrop-soft\);/);
+    assert.match(css, /--teriri-space-xs:\s*4px;/);
+    assert.match(css, /--teriri-space-sm:\s*6px;/);
+    assert.match(css, /--teriri-space-md:\s*8px;/);
+    assert.match(css, /--teriri-overlay-padding-compact:\s*var\(--teriri-space-xs\) var\(--teriri-space-sm\);/);
+    assert.match(css, /--teriri-overlay-padding:\s*var\(--teriri-space-sm\) var\(--teriri-space-md\);/);
+    assert.match(css, /--teriri-radius-sm:\s*8px;/);
+    assert.match(css, /--teriri-chrome-bg:\s*color-mix\(/);
+    assert.match(css, /--teriri-statusbar-bg:\s*color-mix\(in srgb, var\(--vscode-statusBar-background,/);
+    assert.match(css, /--teriri-activitybar-bg:\s*color-mix\(in srgb, var\(--vscode-activityBar-background,/);
+
+    // Elevated 档（命令面板、查找框、通知中心、右键主菜单）
+    assert.match(css, /div\.quick-input-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
+    assert.match(css, /div\.monaco-editor \.find-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
+    assert.match(
+      css,
+      /\.notifications-center\.visible,\n\.notifications-toasts \.notification-toast \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/,
+    );
+    assert.match(css, /\.monaco-menu-container \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
+
+    // Subtle 档（粘性滚动栏、补全框、悬停框、非菜单上下文视图、子菜单）
+    assert.match(
+      css,
+      /div\.sticky-widget \{[^}]*border-bottom:\s*var\(--teriri-overlay-border\);[^}]*box-shadow:\s*var\(--teriri-overlay-shadow-subtle\);[^}]*border-bottom-left-radius:\s*var\(--teriri-radius-sm\);/,
+    );
+    assert.match(
+      css,
+      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.overflowingOverlayWidgets \.suggest-details \{[^}]*padding:\s*var\(--teriri-overlay-padding-compact\);/,
+    );
+    assert.match(css, /\.monaco-hover:not\(\.hidden\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/);
+    assert.match(
+      css,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container\)\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+    );
+    assert.match(
+      css,
+      /\.action-item \.monaco-submenu \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+    );
+
+    // 消除分数圆角 calc(var(--teriri-radius) * 0.67) 并补齐四向面板圆角
+    assert.doesNotMatch(css, /calc\(var\(--teriri-radius\) \* 0\.67\)/);
+    for (const side of ['bottom', 'top', 'left', 'right']) {
+      assert.match(
+        css,
+        new RegExp(`\\.part\\.panel\\.basepanel\\.${side}\\.pane-composite-part \\.composite\\.title\\.has-composite-bar \\{`),
+      );
+    }
+
+    // 高对比度主题下两档语义化毛玻璃置 none 且常驻栏背景无 color-mix
+    for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
+      const blockMatch = css.match(new RegExp(`^${selector} \\{\\n([\\s\\S]*?)\\n\\}`, 'm'));
+      assert.ok(blockMatch);
+      assert.match(blockMatch[1], /--teriri-backdrop-elevated:\s*none;/);
+      assert.match(blockMatch[1], /--teriri-backdrop-subtle:\s*none;/);
+      assert.match(blockMatch[1], /--teriri-chrome-bg:\s*var\(--vscode-sideBar-background,/);
+      assert.match(blockMatch[1], /--teriri-statusbar-bg:\s*var\(--vscode-statusBar-background,/);
+      assert.match(blockMatch[1], /--teriri-activitybar-bg:\s*var\(--vscode-activityBar-background,/);
+    }
+  });
+
+  it('命令面板应使用外置视口遮罩，菜单应单层毛玻璃且无 forwards，通知中心无通配 div 透明且无全局滚动容器缩放动画', () => {
+    const config = parseConfig(createMapConfigReader({}));
+    const { css } = generateCss(config);
+
+    // 外置视口遮罩挂在 .monaco-workbench::before，不再存在内部 fixed 伪元素遮罩
+    assert.doesNotMatch(css, /div\.quick-input-widget::after/);
+    assert.match(
+      css,
+      /\.monaco-workbench:has\(> div\.quick-input-widget:not\(\[style\*="display: none"\]\)\)::before \{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*pointer-events:\s*none;[^}]*z-index:\s*2500;/,
+    );
+
+    // 上下文视图与菜单单层宿主分离，且 .monaco-menu-container 动画不含 forwards
+    assert.match(
+      css,
+      /\.context-view\.monaco-component:has\(\.monaco-menu-container\) \{[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
+    );
+    assert.match(
+      css,
+      /\.monaco-menu-container \{\n  animation: teririRightClickMenuIn var\(--teriri-duration-base\) var\(--teriri-easing\);\n\}/,
+    );
+    assert.doesNotMatch(css, /teririRightClickMenuIn[^;]*forwards/);
+
+    // 通知中心移除广谱后代 div 强制透明，仅透明化结构壳层容器
+    assert.doesNotMatch(css, /\.notifications-center\.visible div \{/);
+    assert.match(css, /\.notifications-center\.visible > \.notifications-center-header,/);
+    assert.match(css, /\.notifications-center\.visible > \.notifications-list-container,/);
+
+    // 移除全局 .monaco-scrollable-element 强制透明、圆角与缩放动画
+    assert.doesNotMatch(css, /@keyframes teririScrollableIn/);
+    assert.doesNotMatch(css, /animation:\s*teririScrollableIn/);
+    assert.doesNotMatch(
+      css,
+      /\.title\.tabs\.show-file-icons,[^{]*\.monaco-scrollable-element/,
+    );
+    assert.doesNotMatch(
+      css,
+      /\.title\.tabs\.show-file-icons,[^{]*\.context-view\b/,
+    );
+  });
+
+  it('悬停框、标签页、四向活动栏、状态栏与线形光标应全面兼容新版 VS Code 交互', () => {
+    const config = parseConfig(
+      createMapConfigReader({
+        'cursor.style': 'rainbow',
+        'cursor.width': 3,
+      }),
+    );
+    const { css } = generateCss(config);
+
+    // 悬停框解耦：不强制宽高与外层滚动条，舒适内边距仅作用于编辑器悬停区并排除工作台短提示框
+    assert.doesNotMatch(css, /\.monaco-hover:not\(\.hidden\) \{[^}]*padding:\s*1em 2em/);
+    assert.match(
+      css,
+      /\.monaco-hover:not\(\.hidden\):not\(\.monaco-workbench-hover\) \.monaco-hover-content \{\n  padding: var\(--teriri-overlay-padding\);\n\}/,
+    );
+
+    // 标签页悬停不覆写 animation，且激活标签页保留悬停反馈
+    const tabHoverBlock = css.match(/\.tabs-container > \.tab:hover \{\n([\s\S]*?)\n\}/);
+    assert.ok(tabHoverBlock, '应存在 .tabs-container > .tab:hover 样式块');
+    assert.doesNotMatch(tabHoverBlock[1], /\banimation\s*:/);
+    assert.match(css, /\.tabs-container > \.tab\.active:hover \{/);
+
+    // 状态栏应用半透明背景、顶部圆角与边框，并同时覆盖链接项与 span.statusbar-item-label
+    assert.match(
+      css,
+      /footer\.part\.statusbar \{[^}]*background-color:\s*var\(--teriri-statusbar-bg, var\(--teriri-chrome-bg\)\) !important;[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);[^}]*border-top-left-radius:\s*var\(--teriri-radius-sm\);/,
+    );
+    assert.match(css, /footer\.part\.statusbar \.statusbar-item > span\.statusbar-item-label/);
+
+    // 活动栏覆盖左/右/顶/底全部布局位置、半透明背景与对称分隔边框
+    assert.match(
+      css,
+      /\.part\.activitybar,\n\.part\.sidebar > \.header-or-footer > \.composite-bar-container \{[^}]*background-color:\s*var\(--teriri-activitybar-bg, var\(--teriri-chrome-bg\)\) !important;/,
+    );
+    assert.match(css, /\.part\.activitybar\.left \{[^}]*border-right:/);
+    assert.match(css, /\.part\.activitybar\.right \{[^}]*border-left:/);
+    assert.match(css, /\.part\.activitybar\.top,\n\.part\.sidebar > \.header\.header-or-footer > \.composite-bar-container \{[^}]*border-bottom:/);
+    assert.match(css, /\.part\.activitybar\.bottom,\n\.part\.sidebar > \.footer\.header-or-footer > \.composite-bar-container \{[^}]*border-top:/);
+
+    // 光标宽度仅限定于线形光标容器，不匹配通用 div.cursor.monaco-mouse-cursor-text，且彩虹动画隔离在 ::before
+    assert.match(
+      css,
+      /\.monaco-editor \.cursors-layer\.cursor-line-style > div\.cursor\.monaco-mouse-cursor-text,\n\.monaco-editor \.cursors-layer\.cursor-line-thin-style > div\.cursor\.monaco-mouse-cursor-text \{\n  width: 3px !important;\n\}/,
+    );
+    assert.doesNotMatch(css, /^div\.cursor\.monaco-mouse-cursor-text \{/m);
+    assert.match(
+      css,
+      /\.monaco-editor \.cursors-layer > div\.cursor::before \{[^}]*animation:\s*teririRainbowCursor/,
+    );
+    assert.doesNotMatch(css, /^div\.cursor \{[^}]*animation:/m);
   });
 });

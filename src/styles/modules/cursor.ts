@@ -11,7 +11,9 @@ export function buildCursorModule(config: TeririStyleConfig): string {
 
   const parts: string[] = [
     '/* === 模块：光标个性化 === */',
-    'div.cursor.monaco-mouse-cursor-text {',
+    '/* 仅对线形光标覆写像素宽度，完整保留 block、block-outline 与 underline 光标的原生几何尺寸 */',
+    '.monaco-editor .cursors-layer.cursor-line-style > div.cursor.monaco-mouse-cursor-text,',
+    '.monaco-editor .cursors-layer.cursor-line-thin-style > div.cursor.monaco-mouse-cursor-text {',
     `  width: ${cursor.width}px !important;`,
     '}',
   ];
@@ -29,7 +31,8 @@ export function buildCursorModule(config: TeririStyleConfig): string {
     );
     if (motion.enabled) {
       parts.push(
-        'div.cursor::before {',
+        '/* 彩虹流动动画隔离在独立 ::before 伪元素层，与 Monaco 原生 smooth/phase/expand 闪烁动画互不冲突 */',
+        '.monaco-editor .cursors-layer > div.cursor::before {',
         '  content: "";',
         '  position: absolute;',
         '  inset: 0;',
