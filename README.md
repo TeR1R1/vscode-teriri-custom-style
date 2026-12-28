@@ -311,7 +311,7 @@ npm run verify:vsix
 
 ### 持续集成（CI）与精简打包说明
 - **GitHub Actions CI（`.github/workflows/ci.yml` 与 `.github/workflows/auto-merge.yml`）**：每次推送到 `main` 分支或提交 Pull Request 时，统一执行 `npm ci`、`npm run lint`、`npm run typecheck`、`npm run build:prod`、`npm test`、`npm run package` 与 `npm run verify:vsix`，确保静态检查、类型检查、生产压缩构建、单元测试与 VSIX 产物校验全流程通过。
-- **VSIX 打包体积精简（`.vscodeignore`）**：打包时自动排除源码、测试、开发脚本、sourcemap、预览 GIF 以及运行时不再引用的旧单体文件（`Style/teriri-style.css` 与 `Animate/teriri-animate.css`），仅保留运行时按需加载的模块化资产（`Style/Active/index.css`、`Animate/Tabs/*.css`、`Animate/Active/index.css`、`Animate/Scrolling/index.css`、`Animate/Misc/index.css`）。
+- **VSIX 打包体积精简（`.vscodeignore`）**：内置样式已全面内聚为按 UI 域拆分的 TypeScript 模块（`src/styles/modules/`），运行时零外置 CSS 文件读取；打包时自动排除源码、测试、开发脚本、sourcemap 与预览 GIF，仅产出精简压缩后的扩展主 bundle 与卸载脚本。
 
 ### 调试扩展
 在 VS Code 中打开本仓库后按 `F5`（已配置 `.vscode/launch.json` 与 `.vscode/tasks.json`），将自动构建并启动 Extension Development Host 窗口进行交互调试。
@@ -334,4 +334,4 @@ npm run verify:vsix
 
 ## 许可协议
 
-本项目基于 [ISC License](./LICENSE) 开源。原有模块化样式与动效资产（`Style/Active/`、`Animate/Active/`、`Animate/Misc/`、`Animate/Scrolling/`、`Animate/Tabs/`）均完整保留并被扩展运行时按需复用。
+本项目基于 [ISC License](./LICENSE) 开源。全部内置样式与动效已内聚至 `src/styles/modules/` 模块化生成器并原生基于 `--teriri-*` CSS 变量驱动。

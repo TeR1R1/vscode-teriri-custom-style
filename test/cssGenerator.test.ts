@@ -23,9 +23,9 @@ describe('样式生成器（styles/generator）', () => {
     assert.deepEqual(result.warnings, []);
   });
 
-  it('默认配置应注入完整 CSS 变量、自动主题适配与全部默认模块并复用旧资产', () => {
+  it('默认配置应注入完整 CSS 变量、自动主题适配与全部默认模块（纯模块化零磁盘依赖）', () => {
     const config = parseConfig(createMapConfigReader({}));
-    const result = generateCss(config, { assetsRoot: REPO_ROOT });
+    const result = generateCss(config);
 
     assert.match(result.css, /--teriri-blur:\s*12px;/);
     assert.match(result.css, /--teriri-opacity:\s*0\.2;/);
@@ -35,7 +35,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(result.css, /--teriri-duration-base:\s*300ms;/);
     assert.match(result.css, /\.monaco-workbench\.vs,/);
     assert.match(result.css, /\.monaco-workbench\.vs-dark,/);
-    // 复用 Animate/Tabs/index-flip.css 与 Animate/Scrolling（windowTransition 默认关闭）
+    // 纯模块化内置标签页与滚动入场关键帧（windowTransition 默认关闭）
     assert.match(result.css, /@keyframes openTab1/);
     assert.match(result.css, /@keyframes scrollingAnimation4/);
     assert.doesNotMatch(result.css, /@keyframes scrollingAnimation1/);
@@ -71,17 +71,18 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(result.css, /模块：光标个性化/);
   });
 
-  it('关闭动效总开关后应保留静态样式并禁用所有关键帧动画', () => {
+  it('关闭动效总开关后应保留静态样式并禁用所有关键帧动画（含彩虹光标开启场景）', () => {
     const config = parseConfig(
       createMapConfigReader({
         'motion.enabled': false,
+        'cursor.style': 'rainbow',
+        'cursor.glow': true,
       }),
     );
-    const result = generateCss(config, { assetsRoot: REPO_ROOT });
+    const result = generateCss(config);
 
     assert.match(result.css, /backdrop-filter:\s*var\(--teriri-backdrop\)/);
-    assert.doesNotMatch(result.css, /@keyframes teririFadeBigIn/);
-    assert.doesNotMatch(result.css, /@keyframes openTab1/);
+    assert.doesNotMatch(result.css, /@keyframes\b/);
     assert.doesNotMatch(result.css, /@media \(prefers-reduced-motion: reduce\)/);
   });
 
@@ -181,7 +182,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(result.css, /\.monaco-hover:not\(\.hidden\) \{[^}]*font-family:/);
   });
 
-  it('三套标签页动效应在原生 .tabs-container > .tab 上生效，且补全 .moveLeft 绑定并清理冗余关键帧', () => {
+  it('三套标签页动效应在原生 .tabs-container > .tab 上生效、统一 z-index 且彻底清理死类名与冗余关键帧', () => {
     const cases: Array<{
       style: 'flip' | 'scale' | 'slide';
       expectedKeyframe: string;
@@ -196,21 +197,27 @@ describe('样式生成器（styles/generator）', () => {
       const config = parseConfig(
         createMapConfigReader({ 'motion.tabStyle': item.style }),
       );
-      const result = generateCss(config, { assetsRoot: REPO_ROOT });
+      const result = generateCss(config);
 
-      // 原生标签页节点直接绑定对应入场动画
+      // 原生标签页节点直接绑定对应入场动画，且三种风格统一声明 z-index: 2
       assert.match(
         result.css,
         new RegExp(
-          `\\.tabs-container > \\.tab \\{[\\s\\S]*?animation:\\s*${item.expectedKeyframe} var\\(--teriri-duration-base\\)`,
+          `\\.tabs-container > \\.tab \\{[\\s\\S]*?z-index:\\s*2;[\\s\\S]*?animation:\\s*${item.expectedKeyframe} var\\(--teriri-duration-base\\)`,
         ),
       );
-      // 保留旧类名兼容并补全 .moveLeft 的 tabMoveLeft 动画绑定
-      assert.match(
-        result.css,
-        /\.tabs-container > \.tab\.moveLeft \{[\s\S]*?animation:\s*tabMoveLeft var\(--teriri-duration-base\)/,
+      // 清理非原生死类名与冗余位移动画
+      assert.doesNotMatch(result.css, /\.tab\.moveLeft\b/);
+      assert.doesNotMatch(result.css, /\.tab\.moveRight\b/);
+      assert.doesNotMatch(result.css, /\.tab\.newTab\b/);
+      assert.doesNotMatch(result.css, /@keyframes tabMoveLeft\b/);
+      assert.doesNotMatch(result.css, /@keyframes tabMoveRight\b/);
+      // 仅输出当前选中风格的关键帧，且关键帧内不包含离散属性 z-index
+      const kfMatch = result.css.match(
+        new RegExp(`@keyframes ${item.expectedKeyframe} \\{[\\s\\S]*?\\n\\}`),
       );
-      assert.match(result.css, new RegExp(`@keyframes ${item.expectedKeyframe}`));
+      assert.ok(kfMatch, `tabStyle=${item.style} 应输出 @keyframes ${item.expectedKeyframe}`);
+      assert.doesNotMatch(kfMatch[0], /z-index\s*:/);
       for (const unused of item.unusedKeyframes) {
         assert.doesNotMatch(result.css, new RegExp(`@keyframes ${unused}`));
       }
@@ -274,9 +281,10 @@ describe('样式生成器（styles/generator）', () => {
       autoResult.css,
       /\.monaco-workbench\.hc-light \{[\s\S]*?--teriri-border-color:\s*var\(--vscode-contrastBorder,/,
     );
-    // 关键字高亮移除硬编码亮黄 #fede5d，改用 currentColor
+    // 关键字高亮移除硬编码亮黄 #fede5d，并拆分独立光晕关键帧以保留主题原语法着色
     assert.doesNotMatch(autoResult.css, /#fede5d/i);
-    assert.match(autoResult.css, /--font-color-1:\s*currentColor;/);
+    assert.doesNotMatch(autoResult.css, /--font-color-1:\s*currentColor;/);
+    assert.match(autoResult.css, /@keyframes teririKeywordGlowIn/);
     // 统一两档浮层变量
     assert.match(autoResult.css, /--teriri-overlay-shadow-elevated:/);
     assert.match(autoResult.css, /--teriri-overlay-shadow-subtle:/);
@@ -453,5 +461,147 @@ describe('样式生成器（styles/generator）', () => {
     assert.ok(previewCmd, '应注册 teririStyle.previewCss 命令');
     assert.equal(previewCmd.category, 'Teriri 样式');
     assert.equal(previewCmd.title, '预览当前生成的 CSS');
+  });
+
+  it('仓库应彻底清除遗留外置 CSS 资产目录与 legacyAssets.ts 加载器', () => {
+    assert.equal(fs.existsSync(path.join(REPO_ROOT, 'Style')), false, '不应保留废弃的 Style/ 目录');
+    assert.equal(fs.existsSync(path.join(REPO_ROOT, 'Animate')), false, '不应保留废弃的 Animate/ 目录');
+    assert.equal(
+      fs.existsSync(path.join(REPO_ROOT, 'src', 'styles', 'legacyAssets.ts')),
+      false,
+      '不应保留脆弱的 src/styles/legacyAssets.ts 加载器',
+    );
+    assert.equal(
+      fs.existsSync(path.join(REPO_ROOT, 'src', 'styles', 'modules', 'index.ts')),
+      true,
+      '应存在按 UI 域拆分后的 src/styles/modules/index.ts 聚合出口',
+    );
+  });
+
+  it('高频动效应全面迁移至合成层、移除高频布局过渡、降低模糊开销且精确收敛 prefers-reduced-motion', () => {
+    const config = parseConfig(
+      createMapConfigReader({
+        'cursor.style': 'rainbow',
+        'cursor.glow': true,
+      }),
+    );
+    const { css } = generateCss(config);
+
+    // 彩虹光标使用伪元素合成层动画，无 background-position 动画与 filter: blur
+    const rainbowKf = css.match(/@keyframes teririRainbowCursor \{[\s\S]*?\n\}/);
+    assert.ok(rainbowKf, '彩虹光标开启时应定义 @keyframes teririRainbowCursor');
+    assert.doesNotMatch(rainbowKf[0], /background-position/);
+    assert.match(rainbowKf[0], /opacity/);
+    assert.match(rainbowKf[0], /transform/);
+    assert.doesNotMatch(css, /div\.cursor::after \{[^}]*filter:\s*blur/);
+
+    // 标签页激活与活动行号关键帧仅动画化合成层属性
+    const tabActiveKf = css.match(/@keyframes teririTabActive \{[\s\S]*?\n\}/);
+    assert.ok(tabActiveKf, '应定义 @keyframes teririTabActive');
+    assert.doesNotMatch(tabActiveKf[0], /\b(?:color|text-shadow|box-shadow)\s*:/);
+
+    const lineBigKf = css.match(/@keyframes teririFadeLightBigIn \{[\s\S]*?\n\}/);
+    assert.ok(lineBigKf, '应定义 @keyframes teririFadeLightBigIn');
+    assert.doesNotMatch(lineBigKf[0], /\b(?:color|text-shadow|box-shadow)\s*:/);
+
+    // 移除高频组件上的 top / left / height 布局过渡
+    assert.doesNotMatch(css, /\.monaco-list-rows\[style\*="height"\]/);
+    assert.doesNotMatch(css, /\.monaco-list-row\[style\*="top"\]/);
+    assert.doesNotMatch(css, /\.lightBulbWidget/);
+    assert.doesNotMatch(css, /transition:\s*[^;]*\b(?:top|left|height)\b/);
+    assert.doesNotMatch(css, /resizableContentHoverWidget/);
+
+    // 粘性滚动头与补全弹窗降级为低开销模糊
+    assert.match(
+      css,
+      /div\.sticky-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-soft\);/,
+    );
+    assert.doesNotMatch(
+      css,
+      /div\.sticky-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-strong\);/,
+    );
+    assert.match(
+      css,
+      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.overflowingOverlayWidgets \.suggest-details \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-soft\);/,
+    );
+
+    // prefers-reduced-motion 严禁使用 .monaco-workbench * 全局通配符
+    const reducedBlock = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/);
+    assert.ok(reducedBlock, '应输出 @media (prefers-reduced-motion: reduce) 规则');
+    assert.doesNotMatch(reducedBlock[0], /\.monaco-workbench \*/);
+    assert.match(reducedBlock[0], /--teriri-duration-base:\s*0\.01ms;/);
+  });
+
+  it('关键字高亮应保留主题原有语法色且不覆写 color，资源管理器应收敛 focused 选择器避免抵消 selected 位移', () => {
+    const config = parseConfig(
+      createMapConfigReader({
+        'typography.keywordHighlightSelector': 'span.mtk4',
+      }),
+    );
+    const { css } = generateCss(config);
+
+    // 关键字规则仅通过 teririKeywordGlowIn 过渡 text-shadow，不设置 --font-color-1: currentColor 或 color
+    assert.match(
+      css,
+      /span\.mtk4 \{[\s\S]*?animation:\s*teririKeywordGlowIn var\(--teriri-duration-slow\)/,
+    );
+    assert.doesNotMatch(css, /span\.mtk4 \{[^}]*--font-color-[01]/);
+    const kwKf = css.match(/@keyframes teririKeywordGlowIn \{[\s\S]*?\n\}/);
+    assert.ok(kwKf, '应输出 @keyframes teririKeywordGlowIn');
+    assert.doesNotMatch(kwKf[0], /(?:^|[;\s{])color\s*:/);
+    assert.match(kwKf[0], /text-shadow:\s*0 0 6px color-mix\(in srgb, currentColor 45%, transparent\);/);
+
+    // 资源管理器 .focused 收敛为 .focused:not(.selected)，保留 .selected 的 translateX(2px)
+    assert.match(
+      css,
+      /\.explorer-folders-view > \.monaco-list > \.monaco-scrollable-element \.monaco-list-row\.focused:not\(\.selected\),/,
+    );
+    assert.match(
+      css,
+      /\.explorer-folders-view > \.monaco-list > \.monaco-scrollable-element \.monaco-list-row\.selected \{\n  transform: translateX\(2px\);\n\}/,
+    );
+  });
+
+  it('CSS 清洗器应拦截未闭合引号与括号、过滤非法命名色并兼容标准命名色与 color() 函数', () => {
+    // 选择器引号内括号合法，未闭合引号/括号/方括号应回退
+    assert.equal(
+      sanitizeCssSelector('span[data-label="a(b)"]', 'span.mtk8'),
+      'span[data-label="a(b)"]',
+    );
+    assert.equal(sanitizeCssSelector('span[title="foo', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector("span[title='foo", 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span:not(.a', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.a)', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span[data-x', 'span.mtk8'), 'span.mtk8');
+
+    // 字体族未闭合引号/括号应回退
+    assert.equal(sanitizeFontFamily('"JetBrains Mono', ''), '');
+    assert.equal(sanitizeFontFamily('Arial(', ''), '');
+
+    // 标准 CSS Color 4 命名色与关键字合法，任意字母串应拒绝
+    assert.equal(sanitizeCssColor('rebeccapurple', '#00e5ff'), 'rebeccapurple');
+    assert.equal(sanitizeCssColor('Cyan', '#00e5ff'), 'Cyan');
+    assert.equal(sanitizeCssColor('transparent', '#00e5ff'), 'transparent');
+    assert.equal(sanitizeCssColor('currentColor', '#00e5ff'), 'currentColor');
+    assert.equal(sanitizeCssColor('notarealcolor', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('foobar', '#00e5ff'), '#00e5ff');
+
+    // color() 与嵌套 color-mix() 合法，括号失配或尾随内容应拒绝
+    assert.equal(
+      sanitizeCssColor('color(display-p3 1 0.5 0 / 0.8)', '#00e5ff'),
+      'color(display-p3 1 0.5 0 / 0.8)',
+    );
+    assert.equal(
+      sanitizeCssColor(
+        'color-mix(in srgb, var(--vscode-editor-foreground) 50%, transparent)',
+        '#00e5ff',
+      ),
+      'color-mix(in srgb, var(--vscode-editor-foreground) 50%, transparent)',
+    );
+    assert.equal(sanitizeCssColor('rgb(0, 0, 0))', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('rgb(0, 0, 0', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('rgb(0, 0, 0) red', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('rgb(0, 0, 0) extra()', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('color()', '#00e5ff'), '#00e5ff');
   });
 });

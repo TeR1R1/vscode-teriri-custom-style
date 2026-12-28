@@ -133,7 +133,7 @@ export interface ConfigReader {
 
 /** CSS 生成选项 */
 export interface GenerateCssOptions {
-  /** 扩展或仓库根目录，用于加载现有 Style/ 与 Animate/ 样式资产 */
+  /** @deprecated 保留的可选兼容字段；内置样式已全面内聚为 TypeScript 模块，运行时不再读取外置 CSS 文件 */
   assetsRoot?: string;
   /** 当前 VS Code 主题深浅色提示（当 theme.mode 为 auto 时辅助参考） */
   detectedColorTheme?: 'dark' | 'light';

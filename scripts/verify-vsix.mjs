@@ -10,19 +10,9 @@ const repoRoot = path.resolve(__dirname, '..');
 const REQUIRED_ENTRIES = [
   'extension/dist/extension.js',
   'extension/dist/uninstall.js',
-  'extension/Style/Active/index.css',
-  'extension/Animate/Tabs/index-flip.css',
-  'extension/Animate/Tabs/index-scale.css',
-  'extension/Animate/Tabs/index-slide.css',
-  'extension/Animate/Active/index.css',
-  'extension/Animate/Scrolling/index.css',
-  'extension/Animate/Misc/index.css',
 ];
 
-const FORBIDDEN_EXACT_ENTRIES = [
-  'extension/Style/teriri-style.css',
-  'extension/Animate/teriri-animate.css',
-];
+const FORBIDDEN_PREFIXES = ['extension/Style/', 'extension/Animate/'];
 
 /**
  * 纯 Node.js ZIP 中央目录解析器（跨平台，无需依赖外部 unzip 命令）。
@@ -133,13 +123,12 @@ function main() {
     }
   }
 
-  for (const forbidden of FORBIDDEN_EXACT_ENTRIES) {
-    if (entries.has(forbidden)) {
-      errors.push(`包含不应打包的旧单体文件：${forbidden}`);
-    }
-  }
-
   for (const name of entries.keys()) {
+    for (const prefix of FORBIDDEN_PREFIXES) {
+      if (name.startsWith(prefix)) {
+        errors.push(`包含不应打包的遗留外置样式资产：${name}`);
+      }
+    }
     if (name.endsWith('.map')) {
       errors.push(`包含不应打包的 sourcemap 文件：${name}`);
     }
