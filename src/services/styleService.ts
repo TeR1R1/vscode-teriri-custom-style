@@ -198,7 +198,7 @@ export class StyleService implements vscode.Disposable {
       if (config.enabled) {
         await this.applyCurrentStyle({ reasonLabel });
       } else {
-        await vscode.window.showInformationMessage(
+        this.showNonBlockingInfo(
           `${reasonLabel ? `${reasonLabel}，` : ''}配置已保存（当前样式处于禁用状态，启用后将自动生效）。`,
         );
       }

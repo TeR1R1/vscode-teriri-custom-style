@@ -219,7 +219,7 @@
 | `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'solid'` | 光标风格：自定义单色光标（默认）/ 彩虹流光 / 原生光标 |
 | `teririStyle.cursor.width` | `number` | `2` | 自定义光标宽度（`1–8` px，`default` 模式下不生效） |
 | `teririStyle.cursor.glow` | `boolean` | `false` | 是否启用光标柔和发光光晕（默认关闭，`default` 模式下不生效） |
-| `teririStyle.cursor.color` | `string` | `'#00e5ff'` | 单色发光光标颜色（仅 `cursor.style = 'solid'` 时生效） |
+| `teririStyle.cursor.color` | `string` | `'#00e5ff'` | 自定义单色光标颜色（仅 `cursor.style = 'solid'` 时生效） |
 | `teririStyle.typography.uiFontFamily` | `string` | `""` | 自定义 VS Code 主界面字体族；留空保持系统默认 |
 | `teririStyle.typography.hoverFontFamily` | `string` | `""` | 代码悬停提示框字体族；默认留空以继承 VS Code 原生字体 |
 | `teririStyle.typography.keywordHighlightSelector` | `string` | `'span.mtk8'` | 关键字高亮光效 Token 选择器；留空可禁用关键字光效 |

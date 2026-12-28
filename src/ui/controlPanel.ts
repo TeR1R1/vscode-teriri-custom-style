@@ -24,7 +24,7 @@ const TAB_STYLE_LABELS: Record<TabAnimationStyle, string> = {
 
 const CURSOR_STYLE_LABELS: Record<CursorStyle, string> = {
   rainbow: '彩虹流光渐变 (rainbow)',
-  solid: '自定义单色发光 (solid)',
+  solid: '自定义单色光标 (solid)',
   default: '编辑器原生光标 (default)',
 };
 
@@ -193,7 +193,7 @@ export async function openControlPanel(service: StyleService): Promise<void> {
     {
       label: '$(edit) 切换光标视觉风格',
       description: CURSOR_STYLE_LABELS[config.cursor.style],
-      detail: '在彩虹流光、自定义单色发光与原生光标之间切换',
+      detail: '在彩虹流光、自定义单色与原生光标之间切换',
       action: () => selectCursorStyleFlow(service),
     },
     {
