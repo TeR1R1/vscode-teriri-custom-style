@@ -151,7 +151,31 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     );
   });
 
-  it('buildStatusBarViewModel 应正确反映已启用、已禁用、待重载与显隐状态', () => {
+  it('非聚焦窗口（isWindowFocused: false）触发配置变更时应返回 none，避免多窗口重复写盘', () => {
+    const blurEvent = createMockEvent(['teririStyle.visual.blur']);
+    assert.equal(
+      shouldTriggerAutoApply({
+        event: blurEvent,
+        config: { ...DEFAULT_CONFIG, enabled: true },
+        previousEnabled: true,
+        isWindowFocused: false,
+      }),
+      'none',
+    );
+
+    const disableEvent = createMockEvent(['teririStyle.enabled']);
+    assert.equal(
+      shouldTriggerAutoApply({
+        event: disableEvent,
+        config: { ...DEFAULT_CONFIG, enabled: false },
+        previousEnabled: true,
+        isWindowFocused: false,
+      }),
+      'none',
+    );
+  });
+
+  it('buildStatusBarViewModel 应正确反映已启用、未注入、已禁用、待重载与显隐状态', () => {
     const enabledVm = buildStatusBarViewModel({
       config: DEFAULT_CONFIG,
       snapshot: {
@@ -168,6 +192,42 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     assert.match(enabledVm.text, /已启用/);
     assert.ok(enabledVm.tooltipLines.some((line) => line.includes('10 / 11')));
     assert.ok(enabledVm.tooltipLines.some((line) => line.includes('已注入（workbench.esm.html）')));
+
+    const notInjectedResolvedVm = buildStatusBarViewModel({
+      config: DEFAULT_CONFIG,
+      snapshot: {
+        resolved: true,
+        targetPath: '/app/workbench.esm.html',
+        source: 'appRoot',
+        isPatched: false,
+        hasBackup: false,
+      },
+      pendingReload: false,
+    });
+    assert.equal(notInjectedResolvedVm.visible, true);
+    assert.equal(notInjectedResolvedVm.state, 'notInjected');
+    assert.equal(notInjectedResolvedVm.text, '$(warning) Teriri: 未注入');
+    assert.ok(
+      notInjectedResolvedVm.tooltipLines.some((line) => line.includes('尚未注入')),
+    );
+
+    const notInjectedUnresolvedVm = buildStatusBarViewModel({
+      config: DEFAULT_CONFIG,
+      snapshot: {
+        resolved: false,
+        isPatched: false,
+        hasBackup: false,
+        errorMessage: '未找到目标文件',
+      },
+      pendingReload: false,
+    });
+    assert.equal(notInjectedUnresolvedVm.state, 'notInjected');
+    assert.equal(notInjectedUnresolvedVm.text, '$(warning) Teriri: 未注入');
+    assert.ok(
+      notInjectedUnresolvedVm.tooltipLines.some((line) =>
+        line.includes('未探测到 workbench.html'),
+      ),
+    );
 
     const pendingVm = buildStatusBarViewModel({
       config: DEFAULT_CONFIG,

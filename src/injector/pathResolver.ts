@@ -78,7 +78,7 @@ export function expandAppRootCandidates(
 }
 
 /**
- * 生成各操作系统常见 VS Code / Insiders / VSCodium / Cursor 安装根目录列表。
+ * 生成各操作系统常见 VS Code / Insiders / VSCodium / Cursor / Windsurf 安装根目录列表。
  */
 export function getStandardInstallRoots(
   platform: NodeJS.Platform = process.platform,
@@ -129,15 +129,18 @@ export function getStandardInstallRoots(
     '/usr/share/code-insiders',
     '/usr/share/codium',
     '/usr/share/cursor',
+    '/usr/share/windsurf',
     '/opt/visual-studio-code',
     '/opt/visual-studio-code-insiders',
     '/opt/vscodium',
     '/opt/cursor',
+    '/opt/windsurf',
     '/snap/code/current/usr/share/code',
     '/snap/code-insiders/current/usr/share/code-insiders',
     '/var/lib/flatpak/app/com.visualstudio.code/current/active/files/extra/vscode',
     path.posix.join(homeDir, '.local/share/code'),
     path.posix.join(homeDir, '.local/share/codium'),
+    path.posix.join(homeDir, '.local/share/windsurf'),
   ];
 }
 

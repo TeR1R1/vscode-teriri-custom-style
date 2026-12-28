@@ -1,6 +1,8 @@
 import * as esbuild from 'esbuild';
 
 const isWatch = process.argv.includes('--watch');
+const isProduction =
+  process.argv.includes('--production') || process.env.NODE_ENV === 'production';
 
 /** @type {import('esbuild').BuildOptions} */
 const sharedOptions = {
@@ -8,8 +10,8 @@ const sharedOptions = {
   platform: 'node',
   target: 'node18',
   format: 'cjs',
-  sourcemap: true,
-  minify: false,
+  sourcemap: !isProduction,
+  minify: isProduction,
   logLevel: 'info',
 };
 

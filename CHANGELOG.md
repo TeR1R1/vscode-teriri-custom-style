@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+### 注入安全、状态对齐、平台发布与质量门禁（P2 批次 1）
+
+- **目录级权限指引、原子写入与多窗口同步保护**
+  - 首次创建 `.teriri-backup` 或临时文件失败时将已存在的 `targetPath` 传入 `classifyFsError`，并补齐 macOS / Linux 父目录级权限修复命令（`buildPermissionGuidance`）。
+  - 为 `applyCssToFile` / `restoreFile` 增加内容无变更短路（返回 `action: 'noop'`）、空内容写备份保护、同目录临时文件 + `fs.renameSync` 原子写入（含状态文件与异常临时文件清理）以及基于独占锁文件（含过期锁回收）的跨进程互斥。
+  - `shouldTriggerAutoApply` 增加 `isWindowFocused` 参数，`StyleService` 在非聚焦后台窗口跳过自动写盘；`applyCurrentStyle` 针对 `noop` 自动同步静默返回、手动命令仅非阻塞提示无需重载。
+- **实际注入状态展示对齐、应用级配置作用域与空数值校验**
+  - `StatusBarState` 新增 `'notInjected'` 状态：当 `config.enabled` 为 `true` 但尚未注入或未探测到 `workbench.html` 时展示 `$(warning) Teriri: 未注入` 与告警背景色；控制面板主开关与 `StyleService.toggleEnabled` 结合实际注入快照判定，避免未注入时误触发禁用还原。
+  - 为 `package.json` 中全部 38 个 `teririStyle.*` 配置项统一补充 `"scope": "application"`，消除 `.vscode/settings.json` 工作区配置遮蔽全局写入的问题。
+  - 提取纯函数数值校验器 `validateNumberInput`（`src/ui/inputValidation.ts`），先拦截空字符串与纯空白输入，防止下限为 `0` 的配置被误清零。
+- **Linux Windsurf 自动探测与 Open VSX 发布链路修复**
+  - 在 `getStandardInstallRoots` 的 Linux 候选路径中补充 `/usr/share/windsurf`、`/opt/windsurf` 与 `~/.local/share/windsurf`，同步更新 `package.json` 的 `teririStyle.workbenchHtmlPath` 描述。
+  - 在 `devDependencies` 中添加 `ovsx` 并同步更新 `package-lock.json`，确保 `npm ci` 后 `npm run publish:ovsx` 开箱可用；同步更新 `README.md` 版本占位符与发版归档说明。
+- **生产构建压缩、零依赖回归测试与 CI/自动合入门禁对齐**
+  - 改造 `esbuild.config.mjs` 区分开发构建（`sourcemap: true, minify: false`）与生产构建（`npm run build:prod` 及 `vscode:prepublish`：`minify: true, sourcemap: false`），消除发布包中失效 `sourceMappingURL`。
+  - `npm run typecheck` 同时覆盖 `tsconfig.json` 与 `tsconfig.test.json`（恢复 `noUnusedLocals` / `noUnusedParameters`）；`npm test` 编译前通过跨平台脚本自动清理 `out-test/`。
+  - 新增 `npm run lint` 与 `npm run verify:vsix` 跨平台零依赖校验脚本，补充 CSS 语法结构/关键帧/合成层安全、`legacyAssets.ts` 5 个加载函数、`package.json` 与 `DEFAULT_CONFIG` 双向 Schema 一致性等回归测试，并对齐 `.github/workflows/ci.yml`、`.github/workflows/auto-merge.yml` 与 `.vscode/tasks.json`。
+
 ### 稳定性与可读性修复（P1）
 
 - **升级后备份还原保护与起止标记顺序校验**

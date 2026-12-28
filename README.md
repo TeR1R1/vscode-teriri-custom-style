@@ -25,8 +25,8 @@
 - **便捷交互体验与实时诊断**
   - **快捷控制面板（QuickPick）**：一站式完成启用/禁用切换、预设切换、11 个模块多选开关、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格/主题模式/侧边栏 Emoji 指示快捷调节，以及路径诊断与 **CSS 实时预览**。
   - **预览当前生成的 CSS**：无需修改 `workbench.html`，可随时在新标签页查看当前配置与主题状态生成的完整 CSS，方便排查自定义 CSS、模块开关与主题变量效果。
-  - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `已禁用` / `待重载`），悬停提示已启用模块数、当前预设与注入状态，点击直接打开控制面板。
-  - **配置变更自动联动**：修改 `teririStyle.*` 设置后自动防抖（600ms）重新生成并注入样式，重载提示与错误弹窗采用非阻塞派发并支持并发弹窗去重；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
+  - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `未注入` / `已禁用` / `待重载`），悬停提示已启用模块数、当前预设与注入状态，点击直接打开控制面板。
+  - **配置变更自动联动**：修改 `teririStyle.*` 设置后自动防抖（600ms）重新生成并注入样式，仅聚焦窗口执行自动写盘并在内容无变更时短路跳过；重载提示与错误弹窗采用非阻塞派发并支持并发弹窗去重；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
 - **多主题语义适配、纯合成层性能与无障碍友好**
   - **原生主题与高对比度双向防护**：基于 VS Code 原生语义令牌（`--vscode-editorWidget-background`、`--vscode-menu-background`、`--vscode-widget-border`、`--vscode-contrastBorder` 等）动态派生并在 `.monaco-workbench` 作用域实时重算复合 CSS 变量，完整适配深色（`vs-dark`，低半径柔和文字发光）、浅色（`vs`，亮度收敛至 `<= 105%` 且关闭文字发光晕染）及高对比度（`hc-black` / `hc-light`，在 `auto` / `dark` / `light` 模式下均强制使用不透明原生背景并关闭模糊、投影、文字与光标光晕）主题。
   - **纯合成层动画与低开销默认策略**：核心列表与交互动效优先使用纯合成层属性（`transform` / `opacity`），移除全屏模糊遮罩与非合成层宽度收缩；悬停提示窗内置横向防溢出约束（`max-width: min(80vw, 720px)` + `overflow-wrap: anywhere`）；`teririStyle.modules.windowTransition` 默认关闭以降低窗口缩放时的布局重排开销。
@@ -106,14 +106,14 @@
 在 VS Code 扩展面板搜索 **Teriri Custom Style**（或通过 Open VSX 搜索 `teriri.vscode-teriri-custom-style`）并点击安装。
 
 ### 方式二：通过 `.vsix` 本地安装包安装
-1. 下载或本地构建 `vscode-teriri-custom-style-1.0.0.vsix`。
+1. 下载或本地构建 `vscode-teriri-custom-style-<version>.vsix`（其中 `<version>` 对应 `package.json` 中的 `version` 字段）。
 2. 在 VS Code 扩展视图右上角点击 `...` -> **从 VSIX 安装...**，或执行命令行：
    ```bash
-   code --install-extension vscode-teriri-custom-style-1.0.0.vsix
+   code --install-extension vscode-teriri-custom-style-<version>.vsix
    ```
 
 ### 快速上手
-1. **首次启用**：安装完成后，点击底部状态栏的 **`Teriri: 已启用`** 按钮，或按 `Ctrl+Shift+P`（macOS：`Cmd+Shift+P`）执行 **`Teriri 样式: 启用并应用样式`**，按提示点击 **立即重载窗口** 即可生效。
+1. **首次启用**：安装完成后，点击底部状态栏的 **`Teriri: 未注入`** 按钮，或按 `Ctrl+Shift+P`（macOS：`Cmd+Shift+P`）执行 **`Teriri 样式: 启用并应用样式`**，按提示点击 **立即重载窗口** 即可生效。
 2. **快捷控制面板**：随时点击状态栏按钮或执行 **`Teriri 样式: 打开快捷控制面板`**，即可在一站式菜单中：
    - 一键启用/禁用或重新应用样式；
    - 在 5 套内置预设方案间快速切换；
@@ -284,37 +284,46 @@ VS Code 升级时会用新版纯净文件覆盖 `workbench.html`。升级完成�
 # 安装依赖
 npm install
 
-# TypeScript 严格模式类型检查
+# 静态规范与运行时 CSS 资产检查
+npm run lint
+
+# TypeScript 严格模式类型检查（同时覆盖 src/ 与 test/）
 npm run typecheck
 
-# 构建扩展与卸载钩子脚本（dist/extension.js & dist/uninstall.js）
+# 开发模式构建（保留 sourcemap，未压缩，便于调试）
 npm run build
+
+# 生产模式构建（启用代码压缩并关闭 sourcemap）
+npm run build:prod
 
 # 监听源码变更自动增量构建
 npm run watch
 
-# 运行全部单元测试（使用 Node.js 内置 node:test）
+# 运行全部单元测试（自动清理 out-test/ 后使用 Node.js 内置 node:test 执行）
 npm test
 
-# 打包为 .vsix 安装包
+# 打包为 .vsix 安装包（自动触发生产构建）
 npm run package
+
+# 校验 .vsix 产物完整性（确认已压缩、含必需资产且不含 .map / sourceMappingURL）
+npm run verify:vsix
 ```
 
 ### 持续集成（CI）与精简打包说明
-- **GitHub Actions CI（`.github/workflows/ci.yml`）**：每次推送到 `main` 分支或提交 Pull Request 时，自动执行 `npm ci`、`npm run typecheck`、`npm run build`、`npm test` 与 `npm run package`，确保类型检查、构建、单元测试与 VSIX 打包全流程通过。
-- **VSIX 打包体积精简（`.vscodeignore`）**：打包时自动排除源码、测试、预览 GIF 以及运行时不再引用的旧单体文件（`Style/teriri-style.css` 与 `Animate/teriri-animate.css`），仅保留运行时按需加载的模块化资产（`Style/Active/index.css`、`Animate/Tabs/*.css`、`Animate/Active/index.css`、`Animate/Scrolling/index.css`、`Animate/Misc/index.css`）。
+- **GitHub Actions CI（`.github/workflows/ci.yml` 与 `.github/workflows/auto-merge.yml`）**：每次推送到 `main` 分支或提交 Pull Request 时，统一执行 `npm ci`、`npm run lint`、`npm run typecheck`、`npm run build:prod`、`npm test`、`npm run package` 与 `npm run verify:vsix`，确保静态检查、类型检查、生产压缩构建、单元测试与 VSIX 产物校验全流程通过。
+- **VSIX 打包体积精简（`.vscodeignore`）**：打包时自动排除源码、测试、开发脚本、sourcemap、预览 GIF 以及运行时不再引用的旧单体文件（`Style/teriri-style.css` 与 `Animate/teriri-animate.css`），仅保留运行时按需加载的模块化资产（`Style/Active/index.css`、`Animate/Tabs/*.css`、`Animate/Active/index.css`、`Animate/Scrolling/index.css`、`Animate/Misc/index.css`）。
 
 ### 调试扩展
 在 VS Code 中打开本仓库后按 `F5`（已配置 `.vscode/launch.json` 与 `.vscode/tasks.json`），将自动构建并启动 Extension Development Host 窗口进行交互调试。
 
 ### 发布到 VS Code Marketplace 与 Open VSX
-1. 在 `package.json` 中确认 `publisher`、`version` 与 `CHANGELOG.md` 均已更新。
+1. 发版前在 `package.json` 中确认 `publisher` 与 `version` 已更新，并将 `CHANGELOG.md` 中 `## [Unreleased]` 下的未发布条目归档至对应目标版本号。
 2. 登录并发布到 **Visual Studio Marketplace**：
    ```bash
    npx vsce login <your-publisher-id>
    npm run publish:vsce
    ```
-3. 发布到 **Open VSX Registry**（供 VSCodium / Cursor / Windsurf 等用户安装）：
+3. 发布到 **Open VSX Registry**（供 VSCodium / Cursor / Windsurf 等用户安装；`npm run publish:ovsx` 直接调用项目本地 `devDependencies` 安装的 `ovsx` 工具，执行 `npm ci` 后即可开箱使用）：
    ```bash
    npx ovsx publish -p <your-open-vsx-token>
    # 或在已配置 OVSX_PAT 环境变量时直接执行

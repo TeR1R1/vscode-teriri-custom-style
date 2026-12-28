@@ -113,22 +113,38 @@ describe('路径探测器（injector/pathResolver）', () => {
     });
     assert.equal(linuxResolved.workbenchHtmlPath, linuxTarget);
     assert.equal(linuxResolved.source, 'systemScan');
+
+    // Linux (Windsurf)
+    const linuxWindsurfTarget =
+      '/usr/share/windsurf/resources/app/out/vs/code/electron-sandbox/workbench/workbench.esm.html';
+    const linuxWindsurfResolved = resolveWorkbenchHtmlPath({
+      platform: 'linux',
+      homeDir: '/home/alice',
+      ...createMockFs([linuxWindsurfTarget]),
+    });
+    assert.equal(linuxWindsurfResolved.workbenchHtmlPath, linuxWindsurfTarget);
+    assert.equal(linuxWindsurfResolved.source, 'systemScan');
   });
 
-  it('各平台标准扫描列表应覆盖主流编辑器分支', () => {
+  it('各平台标准扫描列表应覆盖主流编辑器分支（含 Windsurf）', () => {
     const winRoots = getStandardInstallRoots('win32', {}, 'C:\\Users\\Test');
     assert.ok(winRoots.some((r) => r.includes('Microsoft VS Code')));
     assert.ok(winRoots.some((r) => r.includes('VSCodium')));
     assert.ok(winRoots.some((r) => r.includes('Cursor')));
+    assert.ok(winRoots.some((r) => r.includes('Windsurf')));
 
     const macRoots = getStandardInstallRoots('darwin', {}, '/Users/test');
     assert.ok(macRoots.some((r) => r.includes('Visual Studio Code.app')));
     assert.ok(macRoots.some((r) => r.includes('VSCodium.app')));
     assert.ok(macRoots.some((r) => r.includes('Cursor.app')));
+    assert.ok(macRoots.some((r) => r.includes('Windsurf.app')));
 
     const linuxRoots = getStandardInstallRoots('linux', {}, '/home/test');
     assert.ok(linuxRoots.some((r) => r.includes('/usr/share/code')));
     assert.ok(linuxRoots.some((r) => r.includes('/usr/share/codium')));
     assert.ok(linuxRoots.some((r) => r.includes('/usr/share/cursor')));
+    assert.ok(linuxRoots.includes('/usr/share/windsurf'));
+    assert.ok(linuxRoots.includes('/opt/windsurf'));
+    assert.ok(linuxRoots.includes('/home/test/.local/share/windsurf'));
   });
 });
