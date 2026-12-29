@@ -6,6 +6,7 @@ import {
   DebouncedTaskRunner,
   hasStyleAffectingConfigChange,
   shouldTriggerAutoApply,
+  shouldTriggerCustomCssSync,
 } from '../src/config/autoSync';
 import {
   RELOAD_LATER_BUTTON,
@@ -175,6 +176,51 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
         isWindowFocused: false,
       }),
       'none',
+    );
+  });
+
+  it('外部自定义 CSS 变更守卫在窗口未聚焦时应返回 false，仅聚焦且配置有效时返回 true', () => {
+    const configWithCss = {
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      autoApplyOnConfigChange: true,
+      customCssPath: '/tmp/custom.css',
+    };
+
+    assert.equal(
+      shouldTriggerCustomCssSync({
+        config: configWithCss,
+        isWindowFocused: false,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldTriggerCustomCssSync({
+        config: configWithCss,
+        isWindowFocused: true,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldTriggerCustomCssSync({
+        config: { ...configWithCss, enabled: false },
+        isWindowFocused: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldTriggerCustomCssSync({
+        config: { ...configWithCss, autoApplyOnConfigChange: false },
+        isWindowFocused: true,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldTriggerCustomCssSync({
+        config: { ...configWithCss, customCssPath: '   ' },
+        isWindowFocused: true,
+      }),
+      false,
     );
   });
 

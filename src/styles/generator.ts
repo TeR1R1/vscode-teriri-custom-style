@@ -1,7 +1,9 @@
 import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { MODULE_METADATA } from '../config/presets';
+import {
+  expandHomePath,
+  resolveAndValidateCustomCssPath,
+} from './customCssPath';
 import {
   ExtraStyleSection,
   GenerateCssOptions,
@@ -38,16 +40,7 @@ import {
   buildWindowTransitionModule,
 } from './modules';
 
-/** 展开以 ~ 开头的用户主目录路径 */
-export function expandHomePath(filePath: string): string {
-  if (filePath === '~') {
-    return os.homedir();
-  }
-  if (filePath.startsWith('~/') || filePath.startsWith('~\\')) {
-    return path.join(os.homedir(), filePath.slice(2));
-  }
-  return filePath;
-}
+export { expandHomePath };
 
 /**
  * 根据用户配置按模块拼装最终注入的 CSS 样式文本。
@@ -166,20 +159,34 @@ export function generateCss(
   }
 
   if (config.customCssPath) {
-    const resolvedCustomPath = path.resolve(expandHomePath(config.customCssPath));
-    try {
-      const fileContent = fs.readFileSync(resolvedCustomPath, 'utf8').trim();
-      if (fileContent) {
-        chunks.push(
-          `/* === 外部自定义 CSS (${resolvedCustomPath}) === */\n${fileContent}`,
-        );
-        extraSections.push('customCssFile');
-      }
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
+    const resolved = resolveAndValidateCustomCssPath(config.customCssPath);
+    if (!resolved.ok) {
       warnings.push(
-        `未能读取外部自定义 CSS 文件（${resolvedCustomPath}）：${reason}`,
+        resolved.errorMessage ??
+          `外部自定义 CSS 路径无效（${config.customCssPath}）。`,
       );
+    } else {
+      const targetReadPath = resolved.realTargetPath ?? resolved.resolvedPath!;
+      const displayPath = resolved.resolvedPath ?? targetReadPath;
+      if (!resolved.exists || !resolved.readable) {
+        const detail = resolved.errorMessage ?? '目标文件不可读。';
+        warnings.push(`未能读取外部自定义 CSS 文件（${displayPath}）：${detail}`);
+      } else {
+        try {
+          const fileContent = fs.readFileSync(targetReadPath, 'utf8').trim();
+          if (fileContent) {
+            chunks.push(
+              `/* === 外部自定义 CSS (${displayPath}) === */\n${fileContent}`,
+            );
+            extraSections.push('customCssFile');
+          }
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          warnings.push(
+            `未能读取外部自定义 CSS 文件（${displayPath}）：${reason}`,
+          );
+        }
+      }
     }
   }
 

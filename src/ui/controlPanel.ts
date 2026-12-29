@@ -6,7 +6,11 @@ import {
   detectMatchingPreset,
   MODULE_METADATA,
 } from '../config/presets';
-import { parseProfileJson, serializeProfile } from '../config/profile';
+import {
+  inspectProfileJson,
+  parseProfileJson,
+  serializeProfile,
+} from '../config/profile';
 import { StyleService } from '../services/styleService';
 import {
   MotionEasing,
@@ -32,6 +36,8 @@ import {
   buildDiagnosticsMenuItems,
   buildEnumMenuItems,
   buildExportPathChoiceItems,
+  buildImportDiffConfirmation,
+  buildImportPathChoiceItems,
   buildMainMenuItems,
   buildModuleMenuItems,
   buildMoreAppearanceMenuItems,
@@ -106,8 +112,8 @@ export async function openControlPanel(service: StyleService): Promise<void> {
         outcome = await exportProfileFlow(service, { allowBack: true });
         break;
       case 'importProfile':
-        await importProfileFlow(service);
-        return;
+        outcome = await importProfileFlow(service, { allowBack: true });
+        break;
       case 'adjustBlur':
         outcome = await adjustNumberSetting(service, {
           title: formatTitle('调节毛玻璃模糊度'),
@@ -314,9 +320,16 @@ export async function exportProfileFlow(
 }
 
 /**
- * 导入标准 JSON 配置档案流程
+ * 导入标准 JSON 配置档案流程：
+ * 1. 预检档案是否包含非空外部自定义 CSS 路径，若包含则先通过对称选项询问是否一并导入（默认跳过）；
+ * 2. 计算与本机当前配置的真实差异；若变更数为 0 则直接提示已一致并跳过写入；
+ * 3. 写入前展示模态差异确认弹窗，确认后仅增量写入发生变更的配置项并汇报准确变更数。
  */
-export async function importProfileFlow(service: StyleService): Promise<void> {
+export async function importProfileFlow(
+  service: StyleService,
+  options: FlowOptions = {},
+): Promise<FlowOutcome> {
+  const allowBack = options.allowBack ?? false;
   const selectedUris = await vscode.window.showOpenDialog({
     canSelectMany: false,
     canSelectFiles: true,
@@ -327,30 +340,81 @@ export async function importProfileFlow(service: StyleService): Promise<void> {
   });
 
   if (!selectedUris || selectedUris.length === 0) {
-    return;
+    return 'cancelled';
   }
 
   const sourcePath = selectedUris[0].fsPath;
   const rawContent = await fs.promises.readFile(sourcePath, 'utf8');
-  const parsed = parseProfileJson(rawContent, service.readConfig());
-  const appliedCount = Object.keys(parsed.settingsToApply).length;
+  const inspection = inspectProfileJson(rawContent);
+  let includeCustomCssPath = false;
 
-  await service.updateSettingsBatch(parsed.settingsToApply, {
-    applyAfter: true,
-    reasonLabel: `已导入配置档案（共应用 ${appliedCount} 项配置）`,
+  if (inspection.hasCustomCssPath && inspection.customCssPath) {
+    const pathChoice = await showSingleQuickPick(
+      buildImportPathChoiceItems(inspection.customCssPath),
+      {
+        title: formatTitle('导入配置档案选项'),
+        placeHolder: '检测到档案包含外部自定义 CSS 路径，是否一并导入？',
+        showBackButton: allowBack,
+      },
+    );
+    if (pathChoice.kind === 'back') {
+      return 'back';
+    }
+    if (pathChoice.kind !== 'selected' || pathChoice.item.include === undefined) {
+      return 'cancelled';
+    }
+    includeCustomCssPath = pathChoice.item.include;
+  }
+
+  const parsed = parseProfileJson(rawContent, service.readConfig(), {
+    includeCustomCssPath,
   });
+  const confirmation = buildImportDiffConfirmation(parsed);
 
-  if (parsed.ignoredKeys.length > 0) {
+  if (confirmation.changedCount === 0) {
+    const suffix = confirmation.noticeSummary
+      ? `（${confirmation.noticeSummary}）`
+      : '';
     void Promise.resolve(
       vscode.window.showInformationMessage(
         formatNotification(
-          `导入提示：已自动跳过受保护的本机路径或未知配置项（${parsed.ignoredKeys.join(', ')}）。`,
+          `导入的配置档案与当前本机配置完全一致，无需写入变更${suffix}`,
         ),
       ),
     ).catch(() => {
       // 忽略信息通知自身异常
     });
+    return 'done';
   }
+
+  const confirmBtn = BUTTON_LABELS.confirmImport;
+  const choice = await vscode.window.showInformationMessage(
+    formatNotification(confirmation.message),
+    { modal: true, detail: confirmation.detail },
+    confirmBtn,
+  );
+  if (choice !== confirmBtn) {
+    return 'cancelled';
+  }
+
+  await service.updateSettingsBatch(parsed.settingsToApply, {
+    applyAfter: true,
+    reasonLabel: `已导入配置档案（共变更 ${confirmation.changedCount} 项配置）`,
+  });
+
+  if (confirmation.noticeSummary) {
+    const showNotice =
+      parsed.invalidKeys.length > 0
+        ? vscode.window.showWarningMessage
+        : vscode.window.showInformationMessage;
+    void Promise.resolve(
+      showNotice(formatNotification(`导入校验提示：${confirmation.noticeSummary}`)),
+    ).catch(() => {
+      // 忽略通知自身异常
+    });
+  }
+
+  return 'done';
 }
 
 /**
@@ -383,10 +447,12 @@ export async function showDiagnosticsFlow(
   while (true) {
     const config = service.readConfig();
     const snapshot = service.inspectInjectionStatus(config);
+    const customCssSnapshot = service.inspectCustomCssStatus(config);
     const items = buildDiagnosticsMenuItems({
       config,
       snapshot,
       pendingReload: service.isPendingReload(),
+      customCssSnapshot,
     });
 
     const picked = await showSingleQuickPick(items, {

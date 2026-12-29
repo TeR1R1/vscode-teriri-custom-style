@@ -6,8 +6,10 @@ import {
   STYLE_PRESETS,
   StylePreset,
 } from '../config/presets';
+import { ParsedProfileResult } from '../config/profile';
 import {
   CursorStyle,
+  CustomCssStatusSnapshot,
   InjectionStatusSnapshot,
   MotionEasing,
   TabAnimationStyle,
@@ -17,7 +19,9 @@ import {
 import {
   BUTTON_LABELS,
   CURSOR_STYLE_OPTIONS,
+  CUSTOM_CSS_WATCHER_STATUS_LABELS,
   EnumOptionCopy,
+  EXTRA_SECTION_LABELS,
   formatModuleCount,
   formatNumberUnit,
   formatToggleStatus,
@@ -126,6 +130,22 @@ export interface DiagnosticsMenuItem extends MenuQuickPickItem {
 
 export interface ExportPathChoiceItem extends MenuQuickPickItem {
   include?: boolean;
+}
+
+/** 导入配置档案前的差异确认摘要模型 */
+export interface ImportDiffConfirmationView {
+  /** 实际将写入的变更配置项数量 */
+  readonly changedCount: number;
+  /** 本次变更是否涉及内联自定义 CSS 片段 */
+  readonly affectsInlineCustomCss: boolean;
+  /** 本次变更是否涉及外部自定义 CSS 路径 */
+  readonly affectsCustomCssPath: boolean;
+  /** 模态确认弹窗主标题文案 */
+  readonly message: string;
+  /** 模态确认弹窗详细差异与告警摘要 */
+  readonly detail: string;
+  /** 完成通知或零变更通知中的跳过/无效配置告警摘要（无告警时为 undefined） */
+  readonly noticeSummary?: string;
 }
 
 function separator(label: string): MenuQuickPickItem {
@@ -542,15 +562,16 @@ export function buildMoreAppearanceMenuItems(
 
 /**
  * 构造注入路径与状态诊断子菜单项：
- * - 分组 1“目标文件与注入状态”（只读状态项，全局开关与模块计数独立成项，不再混入备份文件说明）；
+ * - 分组 1“目标文件与注入状态”（只读状态项，含 workbench.html 注入状态、全局开关与外部自定义 CSS 状态）；
  * - 分组 2“快捷诊断操作”（复制路径、预览 CSS、打开扩展设置）。
  */
 export function buildDiagnosticsMenuItems(params: {
   config: TeririStyleConfig;
   snapshot: InjectionStatusSnapshot;
   pendingReload: boolean;
+  customCssSnapshot?: CustomCssStatusSnapshot;
 }): DiagnosticsMenuItem[] {
-  const { config, snapshot, pendingReload } = params;
+  const { config, snapshot, pendingReload, customCssSnapshot } = params;
   const enabledCount = countEnabledModules(config.modules);
   const countText = formatModuleCount(enabledCount, MODULE_METADATA.length);
 
@@ -606,6 +627,67 @@ export function buildDiagnosticsMenuItems(params: {
     readOnly: true,
   });
 
+  if (customCssSnapshot) {
+    if (!customCssSnapshot.configured) {
+      statusItems.push({
+        label: '$(file-code) 外部自定义 CSS：未配置',
+        description: CUSTOM_CSS_WATCHER_STATUS_LABELS[customCssSnapshot.watcherStatus],
+        readOnly: true,
+      });
+    } else {
+      const watcherBaseLabel =
+        CUSTOM_CSS_WATCHER_STATUS_LABELS[customCssSnapshot.watcherStatus];
+      const watcherStatusLabel =
+        customCssSnapshot.watcherStatus === 'retrying' &&
+        customCssSnapshot.retryCount > 0
+          ? `${watcherBaseLabel}（第 ${customCssSnapshot.retryCount} 次）`
+          : watcherBaseLabel;
+
+      const readabilityLabel = !customCssSnapshot.pathValid
+        ? '路径无效'
+        : customCssSnapshot.readable
+          ? '文件可读'
+          : '文件不可读';
+      const statusIcon =
+        !customCssSnapshot.pathValid ||
+        customCssSnapshot.watcherStatus === 'error'
+          ? '$(error)'
+          : !customCssSnapshot.readable ||
+              customCssSnapshot.watcherStatus === 'retrying'
+            ? '$(warning)'
+            : '$(pass-filled)';
+
+      const pathSegments: string[] = [];
+      const displayPath =
+        customCssSnapshot.resolvedPath ?? customCssSnapshot.configuredPath;
+      if (displayPath) {
+        pathSegments.push(`解析路径：${displayPath}`);
+      }
+      if (
+        customCssSnapshot.realTargetPath &&
+        customCssSnapshot.realTargetPath !== displayPath
+      ) {
+        pathSegments.push(`真实目标：${customCssSnapshot.realTargetPath}`);
+      }
+
+      statusItems.push({
+        label: `${statusIcon} 外部自定义 CSS：${readabilityLabel}`,
+        description: `监听状态：${watcherStatusLabel}`,
+        detail: pathSegments.join(' ｜ ') || undefined,
+        readOnly: true,
+      });
+
+      if (customCssSnapshot.lastError) {
+        statusItems.push({
+          label: '$(warning) 外部自定义 CSS 最近异常',
+          description: watcherStatusLabel,
+          detail: customCssSnapshot.lastError,
+          readOnly: true,
+        });
+      }
+    }
+  }
+
   const actionItems: DiagnosticsMenuItem[] = [];
   if (snapshot.resolved && snapshot.targetPath) {
     actionItems.push({
@@ -653,6 +735,71 @@ export function buildExportPathChoiceItems(
       include: true,
     },
   ];
+}
+
+/** 构造导入配置档案时的外部路径包含选项（与导出对称，默认跳过以防跨设备污染） */
+export function buildImportPathChoiceItems(
+  customCssPath: string,
+): ExportPathChoiceItem[] {
+  return [
+    separator('外部自定义 CSS 路径处理方式'),
+    {
+      label: '$(shield) 跳过档案中的外部自定义 CSS 路径（推荐）',
+      description: '保留本机当前外部样式路径，防止跨设备路径污染',
+      include: false,
+    },
+    {
+      label: '$(file-code) 一并导入外部自定义 CSS 路径',
+      description: customCssPath,
+      include: true,
+    },
+  ];
+}
+
+/** 构造导入配置档案前的差异确认摘要（不暴露内部配置键名） */
+export function buildImportDiffConfirmation(
+  parsed: ParsedProfileResult,
+): ImportDiffConfirmationView {
+  const changedCount = parsed.changedKeys.length;
+  const affectsInlineCustomCss = parsed.changedKeys.includes('customCss');
+  const affectsCustomCssPath = parsed.changedKeys.includes('customCssPath');
+
+  const noticeParts: string[] = [];
+  if (parsed.ignoredKeys.length > 0) {
+    noticeParts.push(
+      `已自动跳过 ${parsed.ignoredKeys.length} 项受保护本机路径或未知配置`,
+    );
+  }
+  if (parsed.invalidKeys.length > 0) {
+    noticeParts.push(
+      `已拦截 ${parsed.invalidKeys.length} 项类型或取值无效的配置（已保留本机原值）`,
+    );
+  }
+  const noticeSummary =
+    noticeParts.length > 0 ? `${noticeParts.join('；')}。` : undefined;
+
+  const detailLines: string[] = [
+    `实际变更项数：${changedCount} 项（与本机一致的配置项将自动跳过写入）。`,
+    `是否修改${EXTRA_SECTION_LABELS.customCssInline}：${affectsInlineCustomCss ? '是（将覆盖当前内联 CSS）' : '否'}`,
+    `是否修改外部自定义 CSS 路径：${
+      affectsCustomCssPath
+        ? `是（${String(parsed.settingsToApply.customCssPath ?? '') || '将清空'}）`
+        : '否'
+    }`,
+  ];
+
+  if (noticeSummary) {
+    detailLines.push(`校验提醒：${noticeSummary}`);
+  }
+
+  return {
+    changedCount,
+    affectsInlineCustomCss,
+    affectsCustomCssPath,
+    message: `确认导入该配置档案并应用 ${changedCount} 项实际变更吗？`,
+    detail: detailLines.join('\n'),
+    noticeSummary,
+  };
 }
 
 /** 预设数值档位表（集中定义，确保单位排版统一无空格） */

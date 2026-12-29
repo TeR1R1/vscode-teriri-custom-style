@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG } from '../src/config/defaults';
 import { createMapConfigReader, parseConfig } from '../src/config/parser';
 import {
   exportProfile,
+  inspectProfileJson,
   parseProfileJson,
   PROFILE_SCHEMA_VERSION,
   serializeProfile,
@@ -57,7 +58,7 @@ describe('标准 JSON 配置档案导出与导入校验（config/profile）', ()
     assert.deepEqual(JSON.parse(serialized), profile);
   });
 
-  it('导入合法 JSON 档案应还原全部参数、自动钳制越界数值并过滤未知键与受保护本机路径', () => {
+  it('导入合法 JSON 档案应还原全部差异参数、自动钳制越界数值、拦截非法值并过滤未知键与受保护本机路径', () => {
     const raw = JSON.stringify({
       schemaVersion: 1,
       exportedAt: '2026-12-28T00:00:00.000Z',
@@ -80,11 +81,34 @@ describe('标准 JSON 配置档案导出与导入校验（config/profile）', ()
     assert.equal(parsed.schemaVersion, 1);
     assert.equal(parsed.settingsToApply['visual.blur'], 40);
     assert.equal(parsed.settingsToApply['visual.opacity'], 0);
-    assert.equal(parsed.settingsToApply['motion.easing'], DEFAULT_CONFIG.motion.easing);
     assert.equal(parsed.settingsToApply['motion.tabStyle'], 'scale');
     assert.equal(parsed.settingsToApply['modules.panel'], false);
     assert.equal(parsed.settingsToApply['modules.auxiliaryBar'], false);
-    assert.equal(parsed.settingsToApply['modules.dialogs'], true);
+
+    // 与 baseConfig 相同的键不进入 settingsToApply 与 changedKeys
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(
+        parsed.settingsToApply,
+        'modules.dialogs',
+      ),
+      false,
+    );
+    assert.equal(parsed.changedKeys.includes('modules.dialogs'), false);
+
+    // 未知枚举进入 invalidKeys，不进入 settingsToApply，且保留 baseConfig 原值
+    assert.ok(parsed.invalidKeys.includes('motion.easing'));
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(
+        parsed.settingsToApply,
+        'motion.easing',
+      ),
+      false,
+    );
+    assert.equal(parsed.config.motion.easing, DEFAULT_CONFIG.motion.easing);
+    assert.deepEqual(
+      parsed.changedKeys,
+      Object.keys(parsed.settingsToApply),
+    );
 
     assert.equal(
       Object.prototype.hasOwnProperty.call(
@@ -120,6 +144,7 @@ describe('标准 JSON 配置档案导出与导入校验（config/profile）', ()
       allowCssPath.settingsToApply.customCssPath,
       '/other-machine/local.css',
     );
+    assert.ok(allowCssPath.changedKeys.includes('customCssPath'));
     assert.equal(
       Object.prototype.hasOwnProperty.call(
         allowCssPath.settingsToApply,
@@ -127,6 +152,79 @@ describe('标准 JSON 配置档案导出与导入校验（config/profile）', ()
       ),
       false,
     );
+  });
+
+  it('已知配置键类型或枚举非法时应保留自定义 baseConfig 原值，不静默回退为 DEFAULT_CONFIG 覆写', () => {
+    const customBase = parseConfig(
+      createMapConfigReader({
+        'visual.blur': 26,
+        'motion.easing': 'bouncy',
+        'motion.enabled': false,
+        'cursor.color': '#ff0088',
+      }),
+    );
+
+    const raw = JSON.stringify({
+      schemaVersion: 1,
+      settings: {
+        'visual.blur': '26px',
+        'motion.easing': 'non-existent',
+        'motion.enabled': 'true',
+        'cursor.color': '   ',
+        'visual.borderRadius': 18,
+      },
+    });
+
+    const parsed = parseProfileJson(raw, customBase);
+    assert.equal(parsed.config.visual.blur, 26);
+    assert.equal(parsed.config.motion.easing, 'bouncy');
+    assert.equal(parsed.config.motion.enabled, false);
+    assert.equal(parsed.config.cursor.color, '#ff0088');
+    assert.equal(parsed.config.visual.borderRadius, 18);
+
+    assert.deepEqual(parsed.invalidKeys, [
+      'visual.blur',
+      'motion.easing',
+      'motion.enabled',
+      'cursor.color',
+    ]);
+    assert.deepEqual(parsed.changedKeys, ['visual.borderRadius']);
+    assert.deepEqual(parsed.settingsToApply, { 'visual.borderRadius': 18 });
+  });
+
+  it('inspectProfileJson 应准确识别非空 customCssPath，且全部键与 baseConfig 一致时应返回空差异集合', () => {
+    const withPath = JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: '2026-12-28T00:00:00.000Z',
+      settings: {
+        'visual.blur': DEFAULT_CONFIG.visual.blur,
+        customCssPath: '  ~/dotfiles/vscode.css  ',
+      },
+    });
+
+    const inspection = inspectProfileJson(withPath);
+    assert.equal(inspection.schemaVersion, 1);
+    assert.equal(inspection.hasCustomCssPath, true);
+    assert.equal(inspection.customCssPath, '~/dotfiles/vscode.css');
+
+    const noDiff = parseProfileJson(withPath, DEFAULT_CONFIG, {
+      includeCustomCssPath: false,
+    });
+    assert.deepEqual(noDiff.changedKeys, []);
+    assert.deepEqual(noDiff.settingsToApply, {});
+    assert.ok(noDiff.ignoredKeys.includes('customCssPath'));
+
+    const withoutPath = inspectProfileJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: {
+          'visual.blur': 12,
+          customCssPath: '   ',
+        },
+      }),
+    );
+    assert.equal(withoutPath.hasCustomCssPath, false);
+    assert.equal(withoutPath.customCssPath, undefined);
   });
 
   it('应对非法 JSON、错误版本、缺失 settings 与空有效配置抛出清晰中文错误', () => {

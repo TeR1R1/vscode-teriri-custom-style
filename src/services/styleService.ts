@@ -4,6 +4,7 @@ import { AUTO_APPLY_DEBOUNCE_MS, CONFIG_SECTION } from '../constants';
 import {
   DebouncedTaskRunner,
   shouldTriggerAutoApply,
+  shouldTriggerCustomCssSync,
 } from '../config/autoSync';
 import { parseConfig } from '../config/parser';
 import { getResettableConfigKeys, MODULE_METADATA } from '../config/presets';
@@ -20,8 +21,10 @@ import {
 } from '../injector/fileInjector';
 import { isHtmlPatched } from '../injector/htmlPatcher';
 import { resolveWorkbenchHtmlPath } from '../injector/pathResolver';
+import { resolveAndValidateCustomCssPath } from '../styles/customCssPath';
 import { buildPreviewCssDocument, generateCss } from '../styles/generator';
 import {
+  CustomCssStatusSnapshot,
   InjectionStatusSnapshot,
   ReloadStrategy,
   TeririStyleConfig,
@@ -55,6 +58,7 @@ export class StyleService implements vscode.Disposable {
   private lastKnownEnabled: boolean;
   private pendingAutoAction: 'apply' | 'restore' = 'apply';
   private pendingAutoReason = '检测到配置变更';
+  private lastCustomCssWatcherError: string | undefined;
   private readonly debouncedRunner: DebouncedTaskRunner;
   private readonly customCssWatcher: CustomCssWatcher;
   private readonly statusBar: StatusBarController;
@@ -70,8 +74,12 @@ export class StyleService implements vscode.Disposable {
     );
     this.customCssWatcher = new CustomCssWatcher({
       onChange: () => this.handleCustomCssFileChange(),
-      onError: () => {
-        // 外部 CSS 目录不存在、权限受限或平台不支持监听时安全降级，不中断扩展运行
+      onError: (error) => {
+        const state = this.customCssWatcher.getState();
+        this.lastCustomCssWatcherError = state.lastError ?? error.message;
+      },
+      onStateChange: (state) => {
+        this.lastCustomCssWatcherError = state.lastError;
       },
     });
     this.reloadDispatcher = new ReloadStrategyDispatcher({
@@ -160,6 +168,44 @@ export class StyleService implements vscode.Disposable {
         errorMessage,
       };
     }
+  }
+
+  /** 查询当前外部自定义 CSS 路径解析、可读性与监听器健康状态快照 */
+  public inspectCustomCssStatus(
+    config: TeririStyleConfig = this.readConfig(),
+  ): CustomCssStatusSnapshot {
+    const rawPath = config.customCssPath.trim();
+    const watcherState = this.customCssWatcher.getState();
+
+    if (!rawPath) {
+      return {
+        configured: false,
+        pathValid: true,
+        readable: false,
+        watcherStatus: watcherState.status,
+        retryCount: watcherState.retryCount,
+      };
+    }
+
+    const validation = resolveAndValidateCustomCssPath(rawPath);
+    const effectiveLastError =
+      watcherState.lastError ??
+      this.lastCustomCssWatcherError ??
+      (!validation.ok || !validation.readable
+        ? validation.errorMessage
+        : undefined);
+
+    return {
+      configured: true,
+      configuredPath: rawPath,
+      resolvedPath: validation.resolvedPath ?? watcherState.resolvedPath,
+      realTargetPath: validation.realTargetPath ?? watcherState.realTargetPath,
+      pathValid: validation.ok,
+      readable: validation.ok && validation.exists && validation.readable,
+      watcherStatus: watcherState.status,
+      retryCount: watcherState.retryCount,
+      lastError: effectiveLastError,
+    };
   }
 
   /** 立即刷新底部状态栏 */
@@ -524,9 +570,10 @@ export class StyleService implements vscode.Disposable {
     }
     const config = this.readConfig();
     if (
-      !config.enabled ||
-      !config.autoApplyOnConfigChange ||
-      !config.customCssPath.trim()
+      !shouldTriggerCustomCssSync({
+        config,
+        isWindowFocused: vscode.window.state.focused,
+      })
     ) {
       return;
     }

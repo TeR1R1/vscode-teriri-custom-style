@@ -149,9 +149,158 @@ describe('外部自定义 CSS 受控文件监听器（services/customCssWatcher�
       watcher.update(missingPath, true);
     });
     assert.equal(watcher.isWatching, false);
+    assert.equal(watcher.getState().status, 'retrying');
     assert.equal(errors.length, 1);
     assert.equal(errors[0].targetPath, path.resolve(missingPath));
 
     watcher.dispose();
+    assert.equal(watcher.getState().status, 'idle');
+  });
+
+  it('应拒绝相对路径与目录路径并记录清晰中文错误且进入 error 状态', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-watch-invalid-'));
+    const errors: Array<{ error: Error; targetPath: string }> = [];
+    const watcher = new CustomCssWatcher({
+      onChange: () => {},
+      onError: (error, targetPath) => {
+        errors.push({ error, targetPath });
+      },
+    });
+
+    try {
+      watcher.update('./relative/custom.css', true);
+      assert.equal(watcher.isWatching, false);
+      assert.equal(watcher.getState().status, 'error');
+      assert.match(watcher.getState().lastError ?? '', /必须为绝对路径或以 ~\/ 开头/);
+      assert.equal(errors.length, 1);
+
+      watcher.update(tmpDir, true);
+      assert.equal(watcher.isWatching, false);
+      assert.equal(watcher.getState().status, 'error');
+      assert.match(watcher.getState().lastError ?? '', /指向了目录而非文件/);
+      assert.equal(errors.length, 2);
+    } finally {
+      watcher.dispose();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('应通过 fs.realpathSync 解析符号链接真实目标，修改源文件时触发 onChange', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-watch-symlink-'));
+    const realDir = path.join(tmpDir, 'real');
+    const linkDir = path.join(tmpDir, 'link');
+    fs.mkdirSync(realDir);
+    fs.mkdirSync(linkDir);
+
+    const realFile = path.join(realDir, 'source.css');
+    const linkFile = path.join(linkDir, 'linked.css');
+    fs.writeFileSync(realFile, '.sym { opacity: 0.5; }\n', 'utf8');
+    fs.symlinkSync(realFile, linkFile);
+
+    const changedPaths: string[] = [];
+    const watcher = new CustomCssWatcher({
+      onChange: (resolvedPath) => {
+        changedPaths.push(resolvedPath);
+      },
+    });
+
+    try {
+      watcher.update(linkFile, true);
+      assert.equal(watcher.isWatching, true);
+      assert.equal(watcher.currentPath, path.resolve(linkFile));
+      assert.equal(watcher.getState().realTargetPath, fs.realpathSync(realFile));
+
+      fs.writeFileSync(realFile, '.sym { opacity: 0.9; }\n', 'utf8');
+      const fired = await waitUntil(() =>
+        changedPaths.includes(path.resolve(linkFile)),
+      );
+      assert.equal(fired, true, '修改符号链接指向的真实文件应触发 onChange');
+    } finally {
+      watcher.dispose();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('父目录初始缺失时应按退避间隔延迟重试并在目录就绪后恢复监听；达到重试上限应进入 error 状态，stop/dispose 后不再重试', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-watch-retry-'));
+    const delayedDir = path.join(tmpDir, 'delayed');
+    const delayedFile = path.join(delayedDir, 'custom.css');
+
+    const changedPaths: string[] = [];
+    const watcher = new CustomCssWatcher({
+      onChange: (resolvedPath) => {
+        changedPaths.push(resolvedPath);
+      },
+      retryBaseDelayMs: 30,
+      retryMaxDelayMs: 60,
+      maxRetries: 4,
+    });
+
+    try {
+      watcher.update(delayedFile, true);
+      assert.equal(watcher.getState().status, 'retrying');
+      assert.equal(watcher.getState().retryCount, 1);
+
+      // 延迟创建父目录与目标文件，等待自动恢复为 watching
+      fs.mkdirSync(delayedDir);
+      fs.writeFileSync(delayedFile, '.retry { opacity: 0.5; }\n', 'utf8');
+
+      const recovered = await waitUntil(() => watcher.isWatching, 1000);
+      assert.equal(recovered, true, '父目录就绪后应通过延迟重试自动恢复监听');
+      assert.equal(watcher.getState().status, 'watching');
+      assert.equal(watcher.getState().lastError, undefined);
+      assert.equal(watcher.getState().retryCount, 0);
+
+      fs.writeFileSync(delayedFile, '.retry { opacity: 0.9; }\n', 'utf8');
+      const fired = await waitUntil(() =>
+        changedPaths.includes(path.resolve(delayedFile)),
+      );
+      assert.equal(fired, true);
+
+      // 达到重试上限后切入 error 状态
+      let errorCalls = 0;
+      const exhaustedWatcher = new CustomCssWatcher({
+        onChange: () => {},
+        onError: () => {
+          errorCalls += 1;
+        },
+        retryBaseDelayMs: 15,
+        retryMaxDelayMs: 20,
+        maxRetries: 2,
+      });
+      const neverExists = path.join(tmpDir, 'never-created-dir', 'missing.css');
+      exhaustedWatcher.update(neverExists, true);
+      const reachedError = await waitUntil(
+        () => exhaustedWatcher.getState().status === 'error',
+        1000,
+      );
+      assert.equal(reachedError, true);
+      assert.equal(exhaustedWatcher.getState().retryCount, 2);
+      assert.ok(exhaustedWatcher.getState().lastError);
+      assert.equal(errorCalls, 3);
+      exhaustedWatcher.dispose();
+
+      // stop() 后取消排队中的重试定时器，不再产生后续回调
+      let stoppedErrorCalls = 0;
+      const stoppedWatcher = new CustomCssWatcher({
+        onChange: () => {},
+        onError: () => {
+          stoppedErrorCalls += 1;
+        },
+        retryBaseDelayMs: 25,
+        retryMaxDelayMs: 50,
+        maxRetries: 5,
+      });
+      stoppedWatcher.update(neverExists, true);
+      assert.equal(stoppedErrorCalls, 1);
+      stoppedWatcher.stop();
+      assert.equal(stoppedWatcher.getState().status, 'idle');
+      await sleep(80);
+      assert.equal(stoppedErrorCalls, 1, 'stop() 后不应继续触发延迟重试');
+      stoppedWatcher.dispose();
+    } finally {
+      watcher.dispose();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

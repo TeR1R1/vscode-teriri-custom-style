@@ -1,6 +1,7 @@
 import { MODULE_METADATA } from '../config/presets';
 import {
   CursorStyle,
+  CustomCssWatcherStatus,
   ExtraStyleSection,
   ModuleToggleConfig,
   MotionEasing,
@@ -36,9 +37,20 @@ export const UNSUPPORTED_WEB_HOST_MESSAGE =
 export const BUTTON_LABELS = {
   openSettings: '打开扩展设置',
   confirmReset: '确认恢复默认',
+  confirmImport: '确认导入',
   reloadNow: '立即重载窗口',
   reloadLater: '稍后手动重载',
 } as const;
+
+/** 外部自定义 CSS 监听器健康状态中文标签 */
+export const CUSTOM_CSS_WATCHER_STATUS_LABELS: Readonly<
+  Record<CustomCssWatcherStatus, string>
+> = {
+  idle: '未监听',
+  watching: '监听中',
+  retrying: '重试恢复中',
+  error: '监听异常',
+};
 
 /** 统一悬停组件称谓 */
 export const HOVER_WIDGET_TERM = '悬停提示框';

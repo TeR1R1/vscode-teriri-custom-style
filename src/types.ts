@@ -131,6 +131,31 @@ export interface InjectionStatusSnapshot {
   errorMessage?: string;
 }
 
+/** 外部自定义 CSS 文件监听器健康状态 */
+export type CustomCssWatcherStatus = 'idle' | 'watching' | 'retrying' | 'error';
+
+/** 外部自定义 CSS 路径解析与监听健康状态诊断快照 */
+export interface CustomCssStatusSnapshot {
+  /** 是否配置了外部自定义 CSS 路径 */
+  configured: boolean;
+  /** 用户配置的原始路径文本 */
+  configuredPath?: string;
+  /** 展开主目录并规范化后的绝对路径 */
+  resolvedPath?: string;
+  /** 解析符号链接后的真实目标文件路径 */
+  realTargetPath?: string;
+  /** 配置的路径格式与目标类型是否合法（拒绝相对路径与目录路径） */
+  pathValid: boolean;
+  /** 目标文件当前是否存在且可读 */
+  readable: boolean;
+  /** 外部 CSS 监听器健康状态 */
+  watcherStatus: CustomCssWatcherStatus;
+  /** 当前延迟恢复重试次数 */
+  retryCount: number;
+  /** 最近一次路径校验或监听异常的中文说明 */
+  lastError?: string;
+}
+
 /** 抽象的配置读取接口，便于在 VS Code 与纯单元测试环境中复用 */
 export interface ConfigReader {
   get<T>(section: string): T | undefined;

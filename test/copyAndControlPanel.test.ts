@@ -11,6 +11,7 @@ import {
   MODULE_METADATA,
   STYLE_PRESETS,
 } from '../src/config/presets';
+import { parseProfileJson } from '../src/config/profile';
 import { buildPreviewCssDocument, generateCss } from '../src/styles/generator';
 import {
   BLUR_PRESETS,
@@ -18,6 +19,8 @@ import {
   buildDiagnosticsMenuItems,
   buildEnumMenuItems,
   buildExportPathChoiceItems,
+  buildImportDiffConfirmation,
+  buildImportPathChoiceItems,
   buildMainMenuItems,
   buildModuleMenuItems,
   buildMoreAppearanceMenuItems,
@@ -442,10 +445,110 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
     const copyPathItem = diagItems.find((i) => i.actionId === 'copyPath');
     assert.ok(copyPathItem && copyPathItem.readOnly !== true);
 
-    // 9. 导出路径选项不暴露 customCssPath 键名
+    // 9. 导出与导入路径选项对称且不暴露 customCssPath 键名
     const exportItems = buildExportPathChoiceItems('/tmp/custom.css');
     for (const item of exportItems) {
       assert.doesNotMatch(item.label, /customCssPath/);
+    }
+    const importItems = buildImportPathChoiceItems('/tmp/custom.css');
+    const importSelectable = importItems.filter(
+      (i) => i.kind !== QUICK_PICK_SEPARATOR_KIND,
+    );
+    assert.equal(importSelectable.length, 2);
+    assert.equal(importSelectable[0].include, false);
+    assert.equal(importSelectable[1].include, true);
+    assert.equal(importSelectable[1].description, '/tmp/custom.css');
+    for (const item of importItems) {
+      assert.doesNotMatch(item.label, /customCssPath/);
+    }
+  });
+
+  it('导入差异确认摘要与诊断面板外部 CSS 可观测性应准确展示变更、真实目标与监听健康态且不暴露内部键名', () => {
+    const parsed = parseProfileJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: {
+          'visual.blur': 20,
+          'visual.opacity': DEFAULT_CONFIG.visual.opacity,
+          customCss: '.custom { opacity: 0.9; }',
+          customCssPath: '/tmp/my-style.css',
+          'motion.easing': 'invalid-easing',
+          workbenchHtmlPath: '/blocked/workbench.html',
+        },
+      }),
+      DEFAULT_CONFIG,
+      { includeCustomCssPath: true },
+    );
+
+    const confirmation = buildImportDiffConfirmation(parsed);
+    assert.equal(confirmation.changedCount, 3);
+    assert.equal(confirmation.affectsInlineCustomCss, true);
+    assert.equal(confirmation.affectsCustomCssPath, true);
+    assert.match(confirmation.message, /3 项实际变更/);
+    assert.match(confirmation.detail, /实际变更项数：3 项/);
+    assert.match(confirmation.detail, /内联自定义 CSS 片段：是/);
+    assert.match(confirmation.detail, /外部自定义 CSS 路径：是（\/tmp\/my-style\.css）/);
+    assert.ok(confirmation.noticeSummary);
+    assert.match(confirmation.noticeSummary, /已自动跳过 1 项/);
+    assert.match(confirmation.noticeSummary, /已拦截 1 项/);
+    assert.doesNotMatch(
+      `${confirmation.message} ${confirmation.detail}`,
+      /\b(?:visual\.blur|motion\.easing|customCssPath|workbenchHtmlPath)\b/,
+    );
+
+    // 诊断面板：已配置符号链接且监听正常时展示解析路径、真实目标与监听中状态
+    const watchingDiag = buildDiagnosticsMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: resolvedSnapshot,
+      pendingReload: false,
+      customCssSnapshot: {
+        configured: true,
+        configuredPath: '~/dotfiles/link.css',
+        resolvedPath: '/home/user/dotfiles/link.css',
+        realTargetPath: '/home/user/repo/real.css',
+        pathValid: true,
+        readable: true,
+        watcherStatus: 'watching',
+        retryCount: 0,
+      },
+    });
+    const cssStatusItem = watchingDiag.find((i) =>
+      i.label.includes('外部自定义 CSS'),
+    );
+    assert.ok(cssStatusItem && cssStatusItem.readOnly === true);
+    assert.match(cssStatusItem.label, /文件可读/);
+    assert.match(cssStatusItem.description ?? '', /监听中/);
+    assert.match(cssStatusItem.detail ?? '', /解析路径：\/home\/user\/dotfiles\/link\.css/);
+    assert.match(cssStatusItem.detail ?? '', /真实目标：\/home\/user\/repo\/real\.css/);
+
+    // 诊断面板：存在监听错误或重试状态时展示异常详情项且不暴露内部配置键
+    const errorDiag = buildDiagnosticsMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: resolvedSnapshot,
+      pendingReload: false,
+      customCssSnapshot: {
+        configured: true,
+        configuredPath: './relative.css',
+        pathValid: false,
+        readable: false,
+        watcherStatus: 'error',
+        retryCount: 0,
+        lastError: '外部自定义 CSS 路径必须为绝对路径或以 ~/ 开头的用户目录路径（当前配置：./relative.css）。',
+      },
+    });
+    const errorStatusItem = errorDiag.find((i) =>
+      i.label.includes('外部自定义 CSS：路径无效'),
+    );
+    assert.ok(errorStatusItem);
+    assert.match(errorStatusItem.description ?? '', /监听异常/);
+    const errorReasonItem = errorDiag.find((i) =>
+      i.label.includes('外部自定义 CSS 最近异常'),
+    );
+    assert.ok(errorReasonItem && errorReasonItem.readOnly === true);
+    assert.match(errorReasonItem.detail ?? '', /必须为绝对路径/);
+    for (const item of errorDiag) {
+      const combined = `${item.label} ${item.description ?? ''} ${item.detail ?? ''}`;
+      assert.doesNotMatch(combined, /\bcustomCssPath\b/);
     }
   });
 
