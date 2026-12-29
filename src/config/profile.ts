@@ -34,6 +34,7 @@ const BOOLEAN_PROFILE_KEYS = new Set<string>([
   'modules.panel',
   'modules.auxiliaryBar',
   'modules.dialogs',
+  'modules.titleBar',
   'modules.windowTransition',
   'motion.enabled',
   'motion.respectReducedMotion',

@@ -327,6 +327,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       panel: false,
       auxiliaryBar: false,
       dialogs: false,
+      titleBar: false,
       windowTransition: false,
     };
     const allModulesOn: ModuleToggleConfig = {
@@ -344,6 +345,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       panel: true,
       auxiliaryBar: true,
       dialogs: true,
+      titleBar: true,
       windowTransition: true,
     };
 
@@ -429,5 +431,14 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     const quickInputMatch = css.match(/div\.quick-input-widget \{\n([\s\S]*?)\n\}/);
     assert.ok(quickInputMatch, '应包含 div.quick-input-widget 静态规则');
     assert.match(quickInputMatch[1], /max-height:\s*calc\(/);
+
+    // 标题栏模块严禁覆写 -webkit-app-region 拖拽语义或窗口控制按钮热区
+    assert.doesNotMatch(css, /-webkit-app-region\s*:/);
+    assert.doesNotMatch(css, /\.window-controls-container\b/);
+
+    // 代码操作浮层不得施加 overflow: hidden 裁切子项
+    const actionWidgetMatch = css.match(/\.action-widget \{\n([\s\S]*?)\n\}/);
+    assert.ok(actionWidgetMatch, '应包含 .action-widget 静态规则');
+    assert.doesNotMatch(actionWidgetMatch[1], /overflow:\s*hidden/);
   });
 });

@@ -130,6 +130,7 @@ export function parseConfig(reader: ConfigReader): TeririStyleConfig {
         d.modules.auxiliaryBar,
       ),
       dialogs: readBoolean(reader.get('modules.dialogs'), d.modules.dialogs),
+      titleBar: readBoolean(reader.get('modules.titleBar'), d.modules.titleBar),
       windowTransition: readBoolean(
         reader.get('modules.windowTransition'),
         d.modules.windowTransition,

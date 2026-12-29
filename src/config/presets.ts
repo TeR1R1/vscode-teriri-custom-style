@@ -13,7 +13,7 @@ export interface ModuleMetadataItem {
   readonly description: string;
 }
 
-/** 14 个可独立控制的样式模块元数据 */
+/** 15 个可独立控制的样式模块元数据 */
 export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
   {
     key: 'glassmorphism',
@@ -94,6 +94,12 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     description: '模态确认弹窗与内联 Peek 预览浮层的毛玻璃质感、圆角阴影与纯合成层入场动画',
   },
   {
+    key: 'titleBar',
+    configKey: 'modules.titleBar',
+    label: '顶部自定义标题栏',
+    description: '自定义标题栏微透明表面、分隔边框，以及菜单按钮、布局控件与命令中心的圆角质感',
+  },
+  {
     key: 'windowTransition',
     configKey: 'modules.windowTransition',
     label: '窗口平滑平移过渡',
@@ -124,7 +130,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'balanced',
     name: '均衡默认',
     summary: '平衡毛玻璃质感与动效流畅度（推荐）',
-    detail: '模糊 12px · 不透明度 0.2 · 圆角 12px · 流畅缓动 1.0x · 启用 13/14 模块（关闭窗口平滑平移过渡）· 2px 单色光标',
+    detail: '模糊 12px · 不透明度 0.2 · 圆角 12px · 流畅缓动 1.0x · 启用 14/15 模块（关闭窗口平滑平移过渡）· 2px 单色光标',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -139,6 +145,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.panel': true,
       'modules.auxiliaryBar': true,
       'modules.dialogs': true,
+      'modules.titleBar': true,
       'modules.windowTransition': false,
       'visual.blur': 12,
       'visual.opacity': 0.2,
@@ -161,7 +168,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'ultra-glass',
     name: '极致毛玻璃',
     summary: '更高模糊度、更低不透明度与更大圆角，通透感更强',
-    detail: '模糊 24px · 不透明度 0.12 · 饱和度 150% · 圆角 18px · 流畅缓动 · 缩放标签页 · 3px 单色发光光标 · 启用 13/14 模块（关闭窗口平滑平移过渡）',
+    detail: '模糊 24px · 不透明度 0.12 · 饱和度 150% · 圆角 18px · 流畅缓动 · 缩放标签页 · 3px 单色发光光标 · 启用 14/15 模块（关闭窗口平滑平移过渡）',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -176,6 +183,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.panel': true,
       'modules.auxiliaryBar': true,
       'modules.dialogs': true,
+      'modules.titleBar': true,
       'modules.windowTransition': false,
       'visual.blur': 24,
       'visual.opacity': 0.12,
@@ -198,7 +206,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'lightweight',
     name: '轻量极速',
     summary: '关闭非核心重动效、缩短动画时长，适合低配设备与高频开发',
-    detail: '模糊 6px · 不透明度 0.45 · 利落缓动 0.55x · 启用 8/14 模块（关闭侧边栏、标签页、滚动条、底部面板、副侧边栏与窗口平滑平移过渡）· 原生光标',
+    detail: '模糊 6px · 不透明度 0.45 · 利落缓动 0.55x · 启用 9/15 模块（关闭侧边栏、标签页、滚动条、底部面板、副侧边栏与窗口平滑平移过渡）· 原生光标',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': false,
@@ -213,6 +221,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.panel': false,
       'modules.auxiliaryBar': false,
       'modules.dialogs': true,
+      'modules.titleBar': true,
       'modules.windowTransition': false,
       'visual.blur': 6,
       'visual.opacity': 0.45,
@@ -235,7 +244,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'static',
     name: '静态无动效',
     summary: '仅保留毛玻璃、圆角与排版美化，完全关闭所有过渡与关键帧动画',
-    detail: '动效已禁用 · 模糊 12px · 不透明度 0.25 · 圆角 12px · 启用 11/14 模块（关闭标签页、滚动条与窗口平滑平移过渡）· 原生光标',
+    detail: '动效已禁用 · 模糊 12px · 不透明度 0.25 · 圆角 12px · 启用 12/15 模块（关闭标签页、滚动条与窗口平滑平移过渡）· 原生光标',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -250,6 +259,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.panel': true,
       'modules.auxiliaryBar': true,
       'modules.dialogs': true,
+      'modules.titleBar': true,
       'modules.windowTransition': false,
       'visual.blur': 12,
       'visual.opacity': 0.25,
@@ -272,7 +282,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
     id: 'vivid-classic',
     name: '炫彩经典',
     summary: '还原原始项目的彩虹流光光标、弹性非线性动效与完整视觉特性',
-    detail: '彩虹光标 4px + 光晕 · 弹性缓动 · 3D 翻转标签页 · 全开 14/14 模块与经典 Emoji 指示',
+    detail: '彩虹光标 4px + 光晕 · 弹性缓动 · 3D 翻转标签页 · 全开 15/15 模块与经典 Emoji 指示',
     values: {
       'modules.glassmorphism': true,
       'modules.sidebar': true,
@@ -287,6 +297,7 @@ export const STYLE_PRESETS: readonly StylePreset[] = [
       'modules.panel': true,
       'modules.auxiliaryBar': true,
       'modules.dialogs': true,
+      'modules.titleBar': true,
       'modules.windowTransition': true,
       'visual.blur': 14,
       'visual.opacity': 0.18,
@@ -346,6 +357,7 @@ export function flattenConfig(
     'modules.panel': config.modules.panel,
     'modules.auxiliaryBar': config.modules.auxiliaryBar,
     'modules.dialogs': config.modules.dialogs,
+    'modules.titleBar': config.modules.titleBar,
     'modules.windowTransition': config.modules.windowTransition,
     'visual.blur': config.visual.blur,
     'visual.opacity': config.visual.opacity,

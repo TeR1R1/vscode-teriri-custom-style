@@ -12,6 +12,7 @@ export { buildReducedMotionRule } from './reducedMotion';
 export { buildScrollbarModule } from './scrollbar';
 export { buildSidebarModule } from './sidebar';
 export { buildTabsModule } from './tabs';
+export { buildTitleBarModule } from './titleBar';
 export { buildTypographyModule } from './typography';
 export { buildCssVariables, scaleDuration } from './variables';
 export { buildWindowTransitionModule } from './windowTransition';

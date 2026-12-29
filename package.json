@@ -253,11 +253,18 @@
             "order": 13,
             "description": "启用模态确认对话框与内联 Peek 视图的毛玻璃质感、圆角阴影与纯合成层入场动画。"
           },
+          "teririStyle.modules.titleBar": {
+            "type": "boolean",
+            "scope": "application",
+            "default": true,
+            "order": 14,
+            "description": "启用顶部自定义标题栏微透明表面、分隔边框，以及菜单按钮、布局控件与命令中心的圆角玻璃质感（完整保留窗口拖拽区与窗口控制按钮热区）。"
+          },
           "teririStyle.modules.windowTransition": {
             "type": "boolean",
             "scope": "application",
             "default": false,
-            "order": 14,
+            "order": 15,
             "description": "启用窗口分割区域平滑平移过渡动画（如切换侧边栏、最大化或调整布局时的过渡效果）。默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销。"
           }
         }

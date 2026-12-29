@@ -31,6 +31,7 @@ export const DEFAULT_CONFIG: TeririStyleConfig = {
     panel: true,
     auxiliaryBar: true,
     dialogs: true,
+    titleBar: true,
     windowTransition: false,
   },
   visual: {

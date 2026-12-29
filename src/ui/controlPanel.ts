@@ -46,6 +46,7 @@ import {
   buildMotionMenuItems,
   buildNumberMenuItems,
   buildPresetMenuItems,
+  CURSOR_WIDTH_PRESETS,
   NumberPresetOption,
   OPACITY_PRESETS,
   SATURATE_PRESETS,
@@ -748,8 +749,8 @@ async function selectCursorStyleFlow(
     const items = buildCursorMenuItems(config);
 
     const picked = await showSingleQuickPick(items, {
-      title: formatTitle('光标视觉风格与颜色'),
-      placeHolder: '选择编辑器光标风格，或设置自定义单色光标颜色',
+      title: formatTitle('光标风格、颜色与宽度'),
+      placeHolder: '选择光标风格，或调节单色颜色、宽度（1–8px）与光晕开关',
       showBackButton: allowBack,
       matchOnDescription: true,
       matchOnDetail: true,
@@ -770,6 +771,39 @@ async function selectCursorStyleFlow(
       );
       if (colorOutcome === 'cancelled') {
         return 'cancelled';
+      }
+      continue;
+    }
+
+    if (action.type === 'adjustWidth') {
+      const widthOutcome = await adjustNumberSetting(service, {
+        title: formatTitle('调节光标宽度'),
+        paramLabel: '光标宽度',
+        configKey: 'cursor.width',
+        unit: 'px',
+        min: 1,
+        max: 8,
+        current: config.cursor.width,
+        presets: CURSOR_WIDTH_PRESETS,
+        allowBack: true,
+      });
+      if (widthOutcome === 'cancelled') {
+        return 'cancelled';
+      }
+      continue;
+    }
+
+    if (action.type === 'toggleGlow') {
+      const nextGlow = !config.cursor.glow;
+      await service.updateSettingsBatch(
+        { 'cursor.glow': nextGlow },
+        {
+          applyAfter: true,
+          reasonLabel: nextGlow ? '已启用光标光晕效果' : '已禁用光标光晕效果',
+        },
+      );
+      if (!allowBack) {
+        return 'done';
       }
       continue;
     }

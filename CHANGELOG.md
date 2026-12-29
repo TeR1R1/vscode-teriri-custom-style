@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### 新增独立标题栏模块、浮层补齐与空心框光标/面板修复
+
+- **新增第 15 个独立样式模块 `teririStyle.modules.titleBar`（顶部自定义标题栏）**
+  - 在 `package.json`、`src/types.ts`、`src/config/defaults.ts`、`src/config/parser.ts`、`src/config/profile.ts`、`src/config/presets.ts`（5 套预设与 `MODULE_METADATA`）、`src/ui/copy.ts` 与 `src/styles/generator.ts` 中贯通 `teririStyle.modules.titleBar`（默认开启，应用级作用域，兼容旧版 14 模块配置档案平滑回退）。
+  - 在 `src/styles/modules/variables.ts` 中新增 `--teriri-titlebar-bg`（支持深浅色主题动态派生及 `.hc-black`/`.hc-light` 高对比度不透明回退），并新增 `src/styles/modules/titleBar.ts` 覆盖 `.part.titlebar`、`.menubar-menu-button`、`.layout-controls-container` 与 `.command-center`，完整保留窗口拖拽语义（`-webkit-app-region`）与窗口控制按钮热区，同时在 `src/styles/modules/reducedMotion.ts` 中按模块开关动态注册标题栏动效选择器。
+- **补齐代码操作浮层（`.action-widget`）与内联对话浮层（`.inline-chat-widget`）样式**
+  - 在 `src/styles/modules/overlays.ts` 中为 `.action-widget` 补充单层毛玻璃、圆角、边框、阴影与入场动效，并同步在外层 `.context-view` 排除 `.action-widget` 以消除双层毛玻璃叠加；保持 `src/styles/modules/scrollbar.ts` 中 `.action-widget .monaco-list-row` 排除规则。
+  - 在 `src/styles/modules/commandPalette.ts` 中为 `.monaco-editor .inline-chat-widget` 与 `.monaco-editor .zone-widget .inline-chat:not(:has(.inline-chat-widget))` 补充一致的单层毛玻璃与入场动效，并同步接入 `prefers-reduced-motion` 无障碍降级。
+- **修复 `block-outline` 空心框光标内容遮挡**
+  - 在 `src/styles/modules/cursor.ts` 中将 `solid` 与 `rainbow` 模式的不透明背景填充限定至 `:not(.cursor-block-outline-style) > div.cursor`，对 `.cursor-block-outline-style > div.cursor` 显式保持 `background: transparent !important` 并仅着色边框；在 `cursor.glow` 的 `::after` 伪元素中显式声明 `background: transparent !important`，确保空心框光标内字符始终清晰可读。
+- **补齐快捷控制面板光标宽度与光晕配置入口**
+  - 在 `src/ui/controlPanelModel.ts` 与 `src/ui/controlPanel.ts` 中扩展光标子菜单，新增光标宽度（1–8px，含推荐档位与合法性校验）及光标光晕一键开关入口，并同步丰富主菜单光标摘要展示。
+
 ### 配置档案对称校验与外部 CSS 监听加固
 
 - **配置档案前置类型校验、对称路径选择与差异确认**
