@@ -278,6 +278,32 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     assert.equal(disabledHiddenVm.state, 'disabled');
     assert.equal(disabledHiddenVm.text, '$(circle-slash) Teriri 样式 · 已禁用');
     assert.equal(getStatusBarBackgroundToken(disabledHiddenVm.state), undefined);
+
+    const webHostVm = buildStatusBarViewModel({
+      config: DEFAULT_CONFIG,
+      snapshot: {
+        resolved: false,
+        isPatched: false,
+        hasBackup: false,
+        unsupportedHost: true,
+        errorMessage: '当前运行于浏览器 Web 宿主，仅支持本地桌面版编辑器注入样式。',
+      },
+      pendingReload: false,
+    });
+    assert.equal(webHostVm.visible, true);
+    assert.equal(webHostVm.state, 'unsupportedHost');
+    assert.equal(webHostVm.text, '$(globe) Teriri 样式 · 不支持 Web 宿主');
+    assert.equal(
+      getStatusBarBackgroundToken(webHostVm.state),
+      'statusBarItem.warningBackground',
+    );
+    assert.ok(
+      webHostVm.tooltipLines.some((line) => line.includes('不支持 Web 宿主')),
+    );
+    assert.equal(
+      webHostVm.tooltipLines.some((line) => line.includes('未探测到 workbench.html')),
+      false,
+    );
   });
 
   it('prompt 模式下通知未决期间不得阻塞 DebouncedTaskRunner 后续配置同步，且并发同步不重复弹窗', async () => {

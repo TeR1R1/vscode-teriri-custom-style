@@ -90,6 +90,39 @@ describe('HTML 幂等注入与清理器（injector/htmlPatcher）', () => {
     assert.equal(injected.html.split('</style>').length - 1, 1);
   });
 
+  it('应对自定义 CSS 中内嵌的起止注入标记执行安全中性化，避免二次注入与还原提前截断', () => {
+    const cssWithMarkers = [
+      `/* ${INJECTION_MARKERS.start} */`,
+      `.trick { content: "${INJECTION_MARKERS.end}"; }`,
+      `/* ${INJECTION_MARKERS.end} */`,
+      '.after-marker { opacity: 0.85; }',
+    ].join('\n');
+
+    const sanitized = sanitizeCssForInlineStyle(cssWithMarkers);
+    assert.equal(sanitized.includes(INJECTION_MARKERS.start), false);
+    assert.equal(sanitized.includes(INJECTION_MARKERS.end), false);
+
+    // 1. 首次注入：文档中仅包含外层 1 对真实起止标记与 1 个 </style>
+    const first = injectCssIntoHtml(SAMPLE_HTML, cssWithMarkers);
+    assert.equal(first.wasAlreadyPatched, false);
+    assert.equal(first.html.split(INJECTION_MARKERS.start).length - 1, 1);
+    assert.equal(first.html.split(INJECTION_MARKERS.end).length - 1, 1);
+    assert.equal(first.html.split('</style>').length - 1, 1);
+
+    // 2. 二次幂等更新：不得残留旧片段或孤立 </style>
+    const second = injectCssIntoHtml(first.html, '.clean-v2 { color: cyan; }');
+    assert.equal(second.wasAlreadyPatched, true);
+    assert.equal(second.html.includes('.after-marker'), false);
+    assert.equal(second.html.split('</style>').length - 1, 1);
+    assert.equal(second.html.split(INJECTION_MARKERS.start).length - 1, 1);
+    assert.equal(second.html.split(INJECTION_MARKERS.end).length - 1, 1);
+
+    // 3. 还原后与原始 HTML 字节级完全一致
+    const removed = removeCssFromHtml(first.html);
+    assert.equal(removed.removed, true);
+    assert.equal(removed.html, SAMPLE_HTML);
+  });
+
   it('当 HTML 缺少 </head> 时应回退插入到 </html> 之前或文件末尾', () => {
     const noHead = '<html><body>ok</body></html>';
     const res1 = injectCssIntoHtml(noHead, '.x {}');

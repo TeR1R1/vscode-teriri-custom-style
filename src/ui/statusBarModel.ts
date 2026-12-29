@@ -14,6 +14,7 @@ import {
   formatStatusBarText,
   formatToggleStatus,
   STATUS_LABELS,
+  UNSUPPORTED_WEB_HOST_MESSAGE,
 } from './copy';
 
 export type StatusBarState =
@@ -21,6 +22,7 @@ export type StatusBarState =
   | 'notInjected'
   | 'disabled'
   | 'pendingReload'
+  | 'unsupportedHost'
   | 'error';
 
 export type StatusBarBackgroundToken =
@@ -38,7 +40,7 @@ export interface StatusBarViewModel {
 /**
  * 纯函数：将状态栏状态映射为对应的 VS Code ThemeColor 背景令牌。
  * - `error`：路径探测失败，使用错误背景高亮；
- * - `pendingReload` / `notInjected`：待重载或未注入告警态，使用警告背景高亮；
+ * - `pendingReload` / `notInjected` / `unsupportedHost`：待重载、未注入或不支持 Web 宿主告警态，使用警告背景高亮；
  * - `enabled` / `disabled`：常态无背景高亮。
  */
 export function getStatusBarBackgroundToken(
@@ -47,7 +49,11 @@ export function getStatusBarBackgroundToken(
   if (state === 'error') {
     return 'statusBarItem.errorBackground';
   }
-  if (state === 'pendingReload' || state === 'notInjected') {
+  if (
+    state === 'pendingReload' ||
+    state === 'notInjected' ||
+    state === 'unsupportedHost'
+  ) {
     return 'statusBarItem.warningBackground';
   }
   return undefined;
@@ -70,7 +76,11 @@ export function buildStatusBarViewModel(params: {
   let text: string;
   let stateLabel: string;
 
-  if (pendingReload) {
+  if (snapshot.unsupportedHost) {
+    state = 'unsupportedHost';
+    text = formatStatusBarText('$(globe)', STATUS_LABELS.unsupportedHost);
+    stateLabel = `${STATUS_LABELS.unsupportedHost}（仅支持本地桌面版编辑器）`;
+  } else if (pendingReload) {
     state = 'pendingReload';
     text = formatStatusBarText('$(refresh)', STATUS_LABELS.pendingReload);
     stateLabel = `${STATUS_LABELS.pendingReload}（样式已写入，需重载窗口生效）`;
@@ -95,7 +105,9 @@ export function buildStatusBarViewModel(params: {
   }
 
   let injectionText: string;
-  if (!snapshot.resolved) {
+  if (snapshot.unsupportedHost) {
+    injectionText = snapshot.errorMessage || UNSUPPORTED_WEB_HOST_MESSAGE;
+  } else if (!snapshot.resolved) {
     injectionText = `未探测到 workbench.html${snapshot.errorMessage ? `（${snapshot.errorMessage}）` : ''}`;
   } else {
     const fileName = snapshot.targetPath

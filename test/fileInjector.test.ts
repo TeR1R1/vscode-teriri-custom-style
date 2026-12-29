@@ -6,6 +6,7 @@ import * as path from 'path';
 import {
   applyCssToFile,
   cleanupAllInjectedFiles,
+  deriveOwnerIdFromExtensionPath,
   getBackupPath,
   getLockPath,
   readPersistedState,
@@ -21,76 +22,76 @@ import { isHtmlPatched } from '../src/injector/htmlPatcher';
 const CLEAN_HTML = '<!DOCTYPE html><html><head><title>Code</title></head><body></body></html>\n';
 
 describe('文件级注入与备份恢复引擎（injector/fileInjector）', () => {
-  it('首次注入应创建纯净备份，二次更新保持原备份，还原后完全一致并删除备份', () => {
+  it('首次注入应创建纯净备份，二次更新保持原备份，还原后完全一致并删除备份', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-injector-'));
     const targetPath = path.join(tmpDir, 'workbench.html');
     const stateFilePath = path.join(tmpDir, 'state.json');
     fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
 
     try {
-      const first = applyCssToFile(targetPath, '.v1 { blur: 10px; }', { stateFilePath });
+      const first = await applyCssToFile(targetPath, '.v1 { blur: 10px; }', { stateFilePath });
       assert.equal(first.action, 'injected');
       assert.equal(first.backupCreated, true);
       assert.equal(fs.readFileSync(getBackupPath(targetPath), 'utf8'), CLEAN_HTML);
       assert.equal(isHtmlPatched(fs.readFileSync(targetPath, 'utf8')), true);
       assert.deepEqual(readPersistedState(stateFilePath).injectedPaths, [targetPath]);
 
-      const second = applyCssToFile(targetPath, '.v2 { blur: 20px; }', { stateFilePath });
+      const second = await applyCssToFile(targetPath, '.v2 { blur: 20px; }', { stateFilePath });
       assert.equal(second.action, 'updated');
       assert.equal(second.backupCreated, false);
       assert.equal(fs.readFileSync(getBackupPath(targetPath), 'utf8'), CLEAN_HTML);
       assert.ok(fs.readFileSync(targetPath, 'utf8').includes('.v2'));
       assert.ok(!fs.readFileSync(targetPath, 'utf8').includes('.v1'));
 
-      const restored = restoreFile(targetPath, { stateFilePath });
+      const restored = await restoreFile(targetPath, { stateFilePath });
       assert.equal(restored.action, 'restored');
       assert.equal(fs.readFileSync(targetPath, 'utf8'), CLEAN_HTML);
       assert.equal(fs.existsSync(getBackupPath(targetPath)), false);
       assert.deepEqual(readPersistedState(stateFilePath).injectedPaths, []);
 
-      const secondRestore = restoreFile(targetPath, { stateFilePath });
+      const secondRestore = await restoreFile(targetPath, { stateFilePath });
       assert.equal(secondRestore.action, 'noop');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 
-  it('当 VS Code 升级覆盖为新纯净文件后再次注入，应自动刷新备份为新版本原始内容', () => {
+  it('当 VS Code 升级覆盖为新纯净文件后再次注入，应自动刷新备份为新版本原始内容', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-upgrade-'));
     const targetPath = path.join(tmpDir, 'workbench.html');
     const stateFilePath = path.join(tmpDir, 'state.json');
     fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
 
     try {
-      applyCssToFile(targetPath, '.v1 {}', { stateFilePath });
+      await applyCssToFile(targetPath, '.v1 {}', { stateFilePath });
 
       // 模拟 VS Code 自动升级覆盖了 workbench.html
       const upgradedHtml = '<!DOCTYPE html><html><head><title>Code v2</title></head><body></body></html>\n';
       fs.writeFileSync(targetPath, upgradedHtml, 'utf8');
 
-      const reapplied = applyCssToFile(targetPath, '.v2 {}', { stateFilePath });
+      const reapplied = await applyCssToFile(targetPath, '.v2 {}', { stateFilePath });
       assert.equal(reapplied.action, 'injected');
       assert.equal(reapplied.backupCreated, true);
       assert.equal(fs.readFileSync(getBackupPath(targetPath), 'utf8'), upgradedHtml);
 
-      restoreFile(targetPath, { stateFilePath });
+      await restoreFile(targetPath, { stateFilePath });
       assert.equal(fs.readFileSync(targetPath, 'utf8'), upgradedHtml);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 
-  it('即使备份文件被手动删除，仍应通过注释标记干净还原', () => {
+  it('即使备份文件被手动删除，仍应通过注释标记干净还原', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-nobackup-'));
     const targetPath = path.join(tmpDir, 'workbench.html');
     const stateFilePath = path.join(tmpDir, 'state.json');
     fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
 
     try {
-      applyCssToFile(targetPath, '.v1 {}', { stateFilePath });
+      await applyCssToFile(targetPath, '.v1 {}', { stateFilePath });
       fs.unlinkSync(getBackupPath(targetPath));
 
-      const res = restoreFile(targetPath, { stateFilePath });
+      const res = await restoreFile(targetPath, { stateFilePath });
       assert.equal(res.action, 'restored');
       assert.equal(fs.readFileSync(targetPath, 'utf8'), CLEAN_HTML);
     } finally {
@@ -98,7 +99,7 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('当备份文件存在但内容为空或仅含空白时，restoreFile 不得覆写为空而应清理损坏备份并回退标记剥离还原', () => {
+  it('当备份文件存在但内容为空或仅含空白时，restoreFile 不得覆写为空而应清理损坏备份并回退标记剥离还原', async () => {
     for (const corruptedBackup of ['', '   \n\t  ']) {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-empty-backup-'));
       const targetPath = path.join(tmpDir, 'workbench.html');
@@ -106,12 +107,12 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
       fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
 
       try {
-        applyCssToFile(targetPath, '.v1 { opacity: 0.9; }', { stateFilePath });
+        await applyCssToFile(targetPath, '.v1 { opacity: 0.9; }', { stateFilePath });
         const backupPath = getBackupPath(targetPath);
         // 模拟异常截断导致 0 字节或纯空白损坏备份
         fs.writeFileSync(backupPath, corruptedBackup, 'utf8');
 
-        const res = restoreFile(targetPath, { stateFilePath });
+        const res = await restoreFile(targetPath, { stateFilePath });
         assert.equal(res.action, 'restored');
         assert.equal(fs.readFileSync(targetPath, 'utf8'), CLEAN_HTML);
         assert.equal(isHtmlPatched(fs.readFileSync(targetPath, 'utf8')), false);
@@ -123,7 +124,7 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('cleanupAllInjectedFiles 应批量还原所有已记录的注入路径（卸载钩子）', () => {
+  it('cleanupAllInjectedFiles 在未指定 ownerId 时应向后兼容地批量还原所有已记录路径', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-cleanup-'));
     const fileA = path.join(tmpDir, 'a.html');
     const fileB = path.join(tmpDir, 'b.html');
@@ -132,10 +133,10 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     fs.writeFileSync(fileB, CLEAN_HTML, 'utf8');
 
     try {
-      applyCssToFile(fileA, '.a {}', { stateFilePath });
-      applyCssToFile(fileB, '.b {}', { stateFilePath });
+      await applyCssToFile(fileA, '.a {}', { stateFilePath });
+      await applyCssToFile(fileB, '.b {}', { stateFilePath });
 
-      const summary = cleanupAllInjectedFiles({ stateFilePath });
+      const summary = await cleanupAllInjectedFiles({ stateFilePath });
       assert.equal(summary.failed.length, 0);
       assert.equal(summary.restored.length, 2);
       assert.equal(fs.readFileSync(fileA, 'utf8'), CLEAN_HTML);
@@ -145,7 +146,7 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('VS Code 升级替换为新版纯净文件后保留旧备份时，restoreFile 与 cleanupAllInjectedFiles 均不得覆写新版文件', () => {
+  it('VS Code 升级替换为新版纯净文件后保留旧备份时，restoreFile 与 cleanupAllInjectedFiles 均不得覆写新版文件', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-upgrade-restore-'));
     const fileDirect = path.join(tmpDir, 'workbench-direct.html');
     const fileUninstall = path.join(tmpDir, 'workbench-uninstall.html');
@@ -158,8 +159,8 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     fs.writeFileSync(fileUninstall, oldHtml, 'utf8');
 
     try {
-      applyCssToFile(fileDirect, '.v1 {}', { stateFilePath });
-      applyCssToFile(fileUninstall, '.v1 {}', { stateFilePath });
+      await applyCssToFile(fileDirect, '.v1 {}', { stateFilePath });
+      await applyCssToFile(fileUninstall, '.v1 {}', { stateFilePath });
 
       // 模拟 VS Code 自动升级将两个 workbench.html 覆盖为新版纯净文件，同时旧 .teriri-backup 仍残留
       fs.writeFileSync(fileDirect, upgradedHtml, 'utf8');
@@ -168,14 +169,14 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
       assert.equal(fs.existsSync(getBackupPath(fileUninstall)), true);
 
       // 1) 直接禁用还原（restoreFile）：禁止用旧备份覆写新版文件，清理陈旧备份与状态并返回 noop
-      const directResult = restoreFile(fileDirect, { stateFilePath });
+      const directResult = await restoreFile(fileDirect, { stateFilePath });
       assert.equal(directResult.action, 'noop');
       assert.equal(fs.readFileSync(fileDirect, 'utf8'), upgradedHtml);
       assert.equal(fs.existsSync(getBackupPath(fileDirect)), false);
       assert.ok(!readPersistedState(stateFilePath).injectedPaths.includes(fileDirect));
 
       // 2) 卸载钩子批量清理（cleanupAllInjectedFiles）：同样禁止覆写新版文件，清理陈旧备份与状态
-      const cleanupSummary = cleanupAllInjectedFiles({ stateFilePath });
+      const cleanupSummary = await cleanupAllInjectedFiles({ stateFilePath });
       assert.equal(cleanupSummary.failed.length, 0);
       assert.deepEqual(cleanupSummary.restored, []);
       assert.equal(fs.readFileSync(fileUninstall, 'utf8'), upgradedHtml);
@@ -186,18 +187,18 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('目标文件已删除但陈旧备份仍存在时，restoreFile 应抛出 TARGET_NOT_FOUND 而非重建目标文件', () => {
+  it('目标文件已删除但陈旧备份仍存在时，restoreFile 应抛出 TARGET_NOT_FOUND 而非重建目标文件', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-missing-target-'));
     const targetPath = path.join(tmpDir, 'workbench.html');
     const stateFilePath = path.join(tmpDir, 'state.json');
     fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
 
     try {
-      applyCssToFile(targetPath, '.v1 {}', { stateFilePath });
+      await applyCssToFile(targetPath, '.v1 {}', { stateFilePath });
       fs.unlinkSync(targetPath);
       assert.equal(fs.existsSync(getBackupPath(targetPath)), true);
 
-      assert.throws(
+      await assert.rejects(
         () => restoreFile(targetPath, { stateFilePath }),
         (err: unknown) => {
           assert.ok(err instanceof InjectorError);
@@ -211,8 +212,8 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('遇到不存在文件与权限错误时应抛出带中文操作指引的结构化 InjectorError', () => {
-    assert.throws(
+  it('遇到不存在文件、权限错误与 EBUSY 时应抛出带中文操作指引的结构化 InjectorError', async () => {
+    await assert.rejects(
       () => applyCssToFile('/nonexistent/path/workbench.html', '.x {}'),
       (err: unknown) => {
         assert.ok(err instanceof InjectorError);
@@ -236,22 +237,27 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     assert.match(linuxErr.guidance, /sudo chown "\$\(whoami\)" "\/usr\/share\/code" "\/usr\/share\/code\/workbench\.html"/);
     assert.match(linuxErr.guidance, /sudo chmod u\+w "\/usr\/share\/code" "\/usr\/share\/code\/workbench\.html"/);
 
+    const ebusy = Object.assign(new Error('resource busy'), { code: 'EBUSY' });
+    const busyErr = classifyFsError(ebusy, 'C:\\Code\\workbench.html', 'win32');
+    assert.equal(busyErr.code, 'FILE_BUSY');
+    assert.match(busyErr.guidance, /杀毒软件|文件索引|其他编辑器窗口/);
+
     const guidance = buildPermissionGuidance('/opt/windsurf/resources/app/workbench.html', 'linux');
     assert.ok(guidance.includes('/opt/windsurf/resources/app'));
   });
 
-  it('相同 CSS 重复注入应返回 noop 跳过写盘，且原子写入不残留临时文件与锁文件', () => {
+  it('相同 CSS 重复注入应返回 noop 跳过写盘，且原子写入不残留临时文件与锁文件', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-noop-atomic-'));
     const targetPath = path.join(tmpDir, 'workbench.html');
     const stateFilePath = path.join(tmpDir, 'state.json');
     fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
 
     try {
-      const first = applyCssToFile(targetPath, '.same { opacity: 1; }', { stateFilePath });
+      const first = await applyCssToFile(targetPath, '.same { opacity: 1; }', { stateFilePath });
       assert.equal(first.action, 'injected');
       const contentAfterFirst = fs.readFileSync(targetPath, 'utf8');
 
-      const second = applyCssToFile(targetPath, '.same { opacity: 1; }', { stateFilePath });
+      const second = await applyCssToFile(targetPath, '.same { opacity: 1; }', { stateFilePath });
       assert.equal(second.action, 'noop');
       assert.equal(second.backupCreated, false);
       assert.equal(fs.readFileSync(targetPath, 'utf8'), contentAfterFirst);
@@ -265,14 +271,14 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('目标文件内容为空时应拒绝创建备份并抛出 IO_ERROR', () => {
+  it('目标文件内容为空时应拒绝创建备份并抛出 IO_ERROR', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-empty-guard-'));
     const targetPath = path.join(tmpDir, 'workbench.html');
     const stateFilePath = path.join(tmpDir, 'state.json');
     fs.writeFileSync(targetPath, '   \n\t  ', 'utf8');
 
     try {
-      assert.throws(
+      await assert.rejects(
         () => applyCssToFile(targetPath, '.a {}', { stateFilePath }),
         (err: unknown) => {
           assert.ok(err instanceof InjectorError);
@@ -287,19 +293,19 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('遗留的过期锁文件应被自动回收，注入与还原可正常完成', () => {
+  it('遗留的过期锁文件应被自动回收，注入与还原可正常完成', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-stale-lock-'));
     const targetPath = path.join(tmpDir, 'workbench.html');
     const stateFilePath = path.join(tmpDir, 'state.json');
     fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
 
-    const lockPath = getLockPath(targetPath);
-    fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, createdAt: 0 }), 'utf8');
+    const lockPath = getLockPath(fs.realpathSync(targetPath));
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: 999999, token: 'stale-token', createdAt: 0 }), 'utf8');
     const staleDate = new Date(Date.now() - 30_000);
     fs.utimesSync(lockPath, staleDate, staleDate);
 
     try {
-      const res = applyCssToFile(targetPath, '.recovered {}', { stateFilePath });
+      const res = await applyCssToFile(targetPath, '.recovered {}', { stateFilePath });
       assert.equal(res.action, 'injected');
       assert.equal(fs.existsSync(lockPath), false);
     } finally {
@@ -307,7 +313,7 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     }
   });
 
-  it('只读父目录首次注入失败时，权限指引应指向已存在的 targetPath 与父目录而非 .teriri-backup', () => {
+  it('只读父目录首次注入失败时，权限指引应指向已存在的 targetPath 与父目录而非 .teriri-backup', async () => {
     if (process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)) {
       return;
     }
@@ -319,7 +325,7 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
     fs.chmodSync(tmpDir, 0o555);
 
     try {
-      assert.throws(
+      await assert.rejects(
         () => applyCssToFile(targetPath, '.ro {}', { stateFilePath, platform: 'linux' }),
         (err: unknown) => {
           assert.ok(err instanceof InjectorError);
@@ -334,6 +340,356 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
       );
     } finally {
       fs.chmodSync(tmpDir, 0o755);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('目标文件为符号链接时应就地更新真实目标并保留链接类型；悬空符号链接应抛出 TARGET_NOT_FOUND', async () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-symlink-'));
+    const realDir = path.join(tmpDir, 'real');
+    const linkDir = path.join(tmpDir, 'link');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.mkdirSync(linkDir, { recursive: true });
+
+    const realTarget = path.join(realDir, 'workbench.esm.html');
+    const symlinkTarget = path.join(linkDir, 'workbench.esm.html');
+    const danglingLink = path.join(linkDir, 'dangling.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+
+    fs.writeFileSync(realTarget, CLEAN_HTML, 'utf8');
+    fs.symlinkSync(realTarget, symlinkTarget);
+    fs.symlinkSync(path.join(realDir, 'missing.html'), danglingLink);
+
+    try {
+      const injected = await applyCssToFile(symlinkTarget, '.symlink-test { opacity: 0.8; }', {
+        stateFilePath,
+      });
+      assert.equal(injected.action, 'injected');
+      // 符号链接本身必须保持为符号链接，而非被普通文件替换
+      assert.equal(fs.lstatSync(symlinkTarget).isSymbolicLink(), true);
+      assert.equal(isHtmlPatched(fs.readFileSync(realTarget, 'utf8')), true);
+
+      const restored = await restoreFile(symlinkTarget, { stateFilePath });
+      assert.equal(restored.action, 'restored');
+      assert.equal(fs.lstatSync(symlinkTarget).isSymbolicLink(), true);
+      assert.equal(fs.readFileSync(realTarget, 'utf8'), CLEAN_HTML);
+
+      await assert.rejects(
+        () => applyCssToFile(danglingLink, '.dangling {}', { stateFilePath }),
+        (err: unknown) => {
+          assert.ok(err instanceof InjectorError);
+          assert.equal(err.code, 'TARGET_NOT_FOUND');
+          return true;
+        },
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('非 Windows 平台原子写入与还原应完整保留目标文件的自定义 POSIX 权限位（0o600）', async () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-posix-mode-'));
+    const targetPath = path.join(tmpDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
+    fs.chmodSync(targetPath, 0o600);
+
+    try {
+      await applyCssToFile(targetPath, '.mode-test { color: cyan; }', { stateFilePath });
+      assert.equal(fs.statSync(targetPath).mode & 0o777, 0o600);
+
+      await restoreFile(targetPath, { stateFilePath });
+      assert.equal(fs.statSync(targetPath).mode & 0o777, 0o600);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('Windows 平台 rename 遇瞬态 EPERM/EBUSY 应指数退避重试成功，耗尽后归类为 FILE_BUSY 而非 PERMISSION_DENIED', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-win-retry-'));
+    const targetPath = path.join(tmpDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
+
+    try {
+      // 1. 模拟目标文件 rename 前 2 次分别抛出 EPERM 与 EBUSY，第 3 次成功
+      const sleepCalls: number[] = [];
+      let targetRenameAttempts = 0;
+      const flakyRename = (oldPath: string, newPath: string): void => {
+        if (path.resolve(newPath) === path.resolve(targetPath)) {
+          targetRenameAttempts += 1;
+          if (targetRenameAttempts === 1) {
+            throw Object.assign(new Error('transient EPERM'), { code: 'EPERM' });
+          }
+          if (targetRenameAttempts === 2) {
+            throw Object.assign(new Error('transient EBUSY'), { code: 'EBUSY' });
+          }
+        }
+        fs.renameSync(oldPath, newPath);
+      };
+
+      const res = await applyCssToFile(targetPath, '.win-retry { opacity: 0.9; }', {
+        stateFilePath,
+        platform: 'win32',
+        renameFn: flakyRename,
+        sleepFn: async (ms) => {
+          sleepCalls.push(ms);
+        },
+      });
+      assert.equal(res.action, 'injected');
+      assert.deepEqual(sleepCalls, [20, 40]);
+
+      // 2. 模拟 rename 持续抛出 EPERM 直至 4 次重试耗尽，应归类为 FILE_BUSY（含杀毒软件/索引指引）
+      const exhaustedSleepCalls: number[] = [];
+      const alwaysEpermRename = (oldPath: string, newPath: string): void => {
+        if (path.resolve(newPath) === path.resolve(targetPath)) {
+          throw Object.assign(new Error('persistent EPERM'), { code: 'EPERM' });
+        }
+        fs.renameSync(oldPath, newPath);
+      };
+
+      await assert.rejects(
+        () =>
+          applyCssToFile(targetPath, '.win-exhausted {}', {
+            stateFilePath,
+            platform: 'win32',
+            renameFn: alwaysEpermRename,
+            sleepFn: async (ms) => {
+              exhaustedSleepCalls.push(ms);
+            },
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof InjectorError);
+          assert.equal(err.code, 'FILE_BUSY');
+          assert.match(err.guidance, /杀毒软件|文件索引/);
+          return true;
+        },
+      );
+      assert.deepEqual(exhaustedSleepCalls, [20, 40, 80, 160]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('等待跨进程文件锁期间不得阻塞 Node.js 事件循环定时器，且并发回收过期锁不误删新锁', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-async-lock-'));
+    const targetPath = path.join(tmpDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(targetPath, CLEAN_HTML, 'utf8');
+
+    const lockPath = getLockPath(fs.realpathSync(targetPath));
+
+    try {
+      // 1. 先写入一个活跃锁，120ms 后释放；期间 25ms 定时器应正常触发多次（证明非阻塞）
+      fs.writeFileSync(
+        lockPath,
+        JSON.stringify({ pid: process.pid, token: 'external-holder', createdAt: Date.now() }),
+        'utf8',
+      );
+      let tickCount = 0;
+      const ticker = setInterval(() => {
+        tickCount += 1;
+      }, 25);
+      const releaseTimer = setTimeout(() => {
+        if (fs.existsSync(lockPath)) {
+          fs.unlinkSync(lockPath);
+        }
+      }, 120);
+
+      try {
+        const res = await applyCssToFile(targetPath, '.nonblocking {}', {
+          stateFilePath,
+          lockTimeoutMs: 1_500,
+          lockStaleMs: 10_000,
+        });
+        assert.equal(res.action, 'injected');
+        assert.ok(tickCount >= 2, `等待锁期间事件循环定时器应正常触发，实际触发次数：${tickCount}`);
+      } finally {
+        clearInterval(ticker);
+        clearTimeout(releaseTimer);
+      }
+
+      // 2. 写入过期锁并并发启动两个写入请求，两者均应安全串行完成且不留残余锁
+      fs.writeFileSync(
+        lockPath,
+        JSON.stringify({ pid: 999998, token: 'expired-token', createdAt: 0 }),
+        'utf8',
+      );
+      const staleTime = new Date(Date.now() - 30_000);
+      fs.utimesSync(lockPath, staleTime, staleTime);
+
+      const [r1, r2] = await Promise.all([
+        applyCssToFile(targetPath, '.concurrent-a {}', {
+          stateFilePath,
+          lockStaleMs: 1_000,
+          lockTimeoutMs: 2_000,
+        }),
+        applyCssToFile(targetPath, '.concurrent-b {}', {
+          stateFilePath,
+          lockStaleMs: 1_000,
+          lockTimeoutMs: 2_000,
+        }),
+      ]);
+      assert.ok(r1.action === 'updated' || r1.action === 'noop');
+      assert.ok(r2.action === 'updated' || r2.action === 'noop');
+      assert.equal(fs.existsSync(lockPath), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('状态模型 v2 应自动迁移旧版 v1 state.json，并支持多编辑器独立路径与共享路径的安全隔离卸载', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-state-v2-'));
+    const stateFilePath = path.join(tmpDir, 'state.json');
+
+    const vscodeHtml = path.join(tmpDir, 'vscode-workbench.esm.html');
+    const cursorHtml = path.join(tmpDir, 'cursor-workbench.esm.html');
+    const sharedHtml = path.join(tmpDir, 'shared-workbench.html');
+    const legacyHtml = path.join(tmpDir, 'legacy-workbench.html');
+
+    for (const file of [vscodeHtml, cursorHtml, sharedHtml, legacyHtml]) {
+      fs.writeFileSync(file, CLEAN_HTML, 'utf8');
+    }
+
+    const vscodeOwnerId = deriveOwnerIdFromExtensionPath(
+      path.join(tmpDir, 'vscode', 'extensions', 'teriri.vscode-teriri-custom-style-1.0.0'),
+    );
+    const cursorOwnerId = deriveOwnerIdFromExtensionPath(
+      path.join(tmpDir, 'cursor', 'extensions', 'teriri.vscode-teriri-custom-style-1.0.0'),
+    );
+
+    try {
+      // 1. 写入旧版 v1 state.json，验证自动迁移到 legacyPaths
+      fs.writeFileSync(
+        stateFilePath,
+        JSON.stringify({
+          injectedPaths: [vscodeHtml, legacyHtml],
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        }),
+        'utf8',
+      );
+      const migrated = readPersistedState(stateFilePath);
+      assert.equal(migrated.version, 2);
+      assert.deepEqual(migrated.owners, {});
+      assert.deepEqual(migrated.legacyPaths, [vscodeHtml, legacyHtml]);
+
+      // 2. VS Code 认领 vscodeHtml（从 legacyPaths 移除），并同时与 Cursor 注入各自独立路径与共享路径
+      await applyCssToFile(vscodeHtml, '.vscode {}', {
+        stateFilePath,
+        ownerId: vscodeOwnerId,
+        appRoot: path.join(tmpDir, 'vscode-app'),
+      });
+      await applyCssToFile(cursorHtml, '.cursor {}', {
+        stateFilePath,
+        ownerId: cursorOwnerId,
+        appRoot: path.join(tmpDir, 'cursor-app'),
+      });
+      await applyCssToFile(sharedHtml, '.shared-v1 {}', {
+        stateFilePath,
+        ownerId: vscodeOwnerId,
+      });
+      await applyCssToFile(sharedHtml, '.shared-v2 {}', {
+        stateFilePath,
+        ownerId: cursorOwnerId,
+      });
+
+      const afterBoth = readPersistedState(stateFilePath);
+      assert.equal(afterBoth.version, 2);
+      assert.ok(afterBoth.owners[vscodeOwnerId]);
+      assert.ok(afterBoth.owners[cursorOwnerId]);
+      assert.deepEqual(afterBoth.legacyPaths, [legacyHtml]);
+
+      // 3. 仅卸载 Cursor：
+      //    - cursorHtml 应被还原且备份被删除；
+      //    - vscodeHtml 与其备份必须保持完好；
+      //    - sharedHtml 因仍被 VS Code 引用，必须保持已注入且备份完好；
+      //    - legacyHtml 因仍有其他活跃归属者，暂不清理。
+      const cursorCleanup = await cleanupAllInjectedFiles({
+        stateFilePath,
+        ownerId: cursorOwnerId,
+      });
+      assert.equal(cursorCleanup.failed.length, 0);
+      assert.deepEqual(cursorCleanup.restored, [cursorHtml]);
+      assert.equal(fs.readFileSync(cursorHtml, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.existsSync(getBackupPath(cursorHtml)), false);
+
+      assert.equal(isHtmlPatched(fs.readFileSync(vscodeHtml, 'utf8')), true);
+      assert.equal(fs.existsSync(getBackupPath(vscodeHtml)), true);
+      assert.equal(isHtmlPatched(fs.readFileSync(sharedHtml, 'utf8')), true);
+      assert.equal(fs.existsSync(getBackupPath(sharedHtml)), true);
+
+      const afterCursorUninstall = readPersistedState(stateFilePath);
+      assert.equal(afterCursorUninstall.owners[cursorOwnerId], undefined);
+      assert.ok(afterCursorUninstall.owners[vscodeOwnerId]);
+      assert.deepEqual(afterCursorUninstall.legacyPaths, [legacyHtml]);
+
+      // 4. 卸载最后一个活跃归属者 VS Code：
+      //    - vscodeHtml 与 sharedHtml 均应被还原且备份删除；
+      //    - 已无其他活跃归属者，legacyPaths 同步清理。
+      const vscodeCleanup = await cleanupAllInjectedFiles({
+        stateFilePath,
+        ownerId: vscodeOwnerId,
+      });
+      assert.equal(vscodeCleanup.failed.length, 0);
+      assert.ok(vscodeCleanup.restored.includes(vscodeHtml));
+      assert.ok(vscodeCleanup.restored.includes(sharedHtml));
+      assert.equal(fs.readFileSync(vscodeHtml, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.readFileSync(sharedHtml, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.existsSync(getBackupPath(vscodeHtml)), false);
+      assert.equal(fs.existsSync(getBackupPath(sharedHtml)), false);
+
+      const finalState = readPersistedState(stateFilePath);
+      assert.deepEqual(finalState.owners, {});
+      assert.deepEqual(finalState.legacyPaths, []);
+      assert.deepEqual(finalState.injectedPaths, []);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('多编辑器并发写入同一 state.json 时应通过独立状态锁串行化，无 JSON 损坏与归属丢失', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-state-concurrent-'));
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    const editorCount = 6;
+    const targets: Array<{ ownerId: string; htmlPath: string }> = [];
+
+    for (let i = 0; i < editorCount; i += 1) {
+      const htmlPath = path.join(tmpDir, `editor-${i}.html`);
+      fs.writeFileSync(htmlPath, CLEAN_HTML, 'utf8');
+      targets.push({
+        ownerId: path.join(tmpDir, `editor-${i}`, 'extensions'),
+        htmlPath,
+      });
+    }
+
+    try {
+      await Promise.all(
+        targets.map((item, idx) =>
+          applyCssToFile(item.htmlPath, `.editor-${idx} { opacity: 0.9; }`, {
+            stateFilePath,
+            ownerId: item.ownerId,
+          }),
+        ),
+      );
+
+      const rawJson = JSON.parse(fs.readFileSync(stateFilePath, 'utf8')) as {
+        version: number;
+        owners: Record<string, { injectedPaths: string[] }>;
+      };
+      assert.equal(rawJson.version, 2);
+      assert.equal(Object.keys(rawJson.owners).length, editorCount);
+      for (const item of targets) {
+        assert.deepEqual(rawJson.owners[item.ownerId]?.injectedPaths, [item.htmlPath]);
+      }
+    } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

@@ -9,11 +9,21 @@ const MARKER_BLOCK_REGEX = new RegExp(
   'g',
 );
 
+const EMBEDDED_MARKER_REGEX = new RegExp(
+  `${escapeRegExp(INJECTION_MARKERS.start)}|${escapeRegExp(INJECTION_MARKERS.end)}`,
+  'g',
+);
+
 /**
- * 防止自定义 CSS 中出现 `</style>` 提前闭合 HTML 标签，将其安全转义。
+ * 防止自定义 CSS 中出现 `</style>` 提前闭合 HTML 标签，或内嵌注入起止注释标记导致
+ * 二次注入与还原匹配提前截断，将其安全转义中性化（在 CSS 字符串与注释中均保持合法语法）。
  */
 export function sanitizeCssForInlineStyle(css: string): string {
-  return css.replace(/<\/style/gi, '<\\/style');
+  return css
+    .replace(/<\/style/gi, '<\\/style')
+    .replace(EMBEDDED_MARKER_REGEX, (matched) =>
+      matched.replace('<!--', '<\\!--').replace('-->', '--\\>'),
+    );
 }
 
 /**

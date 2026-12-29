@@ -25,7 +25,12 @@ export const STATUS_LABELS = {
   notInjected: '未注入',
   pendingReload: '待重载',
   pathError: '路径异常',
+  unsupportedHost: '不支持 Web 宿主',
 } as const;
+
+/** 浏览器 Web 宿主不支持本地注入的统一中文说明 */
+export const UNSUPPORTED_WEB_HOST_MESSAGE =
+  '当前运行于浏览器 Web 宿主，仅支持本地桌面版编辑器注入样式。';
 
 /** 统一交互按钮文案 */
 export const BUTTON_LABELS = {

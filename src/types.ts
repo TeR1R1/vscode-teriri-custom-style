@@ -125,6 +125,8 @@ export interface InjectionStatusSnapshot {
   isPatched: boolean;
   /** 是否存在纯净备份文件 */
   hasBackup: boolean;
+  /** 当前是否运行在不支持本地注入的宿主（如浏览器 Web 宿主） */
+  unsupportedHost?: boolean;
   /** 若解析或读取失败时的错误摘要 */
   errorMessage?: string;
 }
@@ -173,9 +175,25 @@ export interface InjectionResult {
   backupCreated: boolean;
 }
 
-/** 持久化状态文件内容 */
+/** 单个编辑器实例的持久化注入归属记录 */
+export interface PersistedOwnerRecord {
+  /** 归属该编辑器实例的已注入 workbench.html 路径列表 */
+  injectedPaths: string[];
+  /** 可选记录该编辑器的 appRoot 路径（便于诊断） */
+  appRoot?: string;
+  /** 该归属记录最近一次更新的 ISO 时间戳 */
+  updatedAt: string;
+}
+
+/** 持久化状态文件内容（v2 归属化模型，兼容读取旧版 v1） */
 export interface PersistedInjectionState {
-  /** 最近一次成功注入的 workbench.html 路径列表 */
+  /** 状态文件结构版本号 */
+  version: 2;
+  /** 按规范化编辑器扩展根目录 ownerId 索引的各编辑器注入记录 */
+  owners: Record<string, PersistedOwnerRecord>;
+  /** 从旧版 v1 迁移且尚未被具体编辑器认领的遗留注入路径 */
+  legacyPaths: string[];
+  /** 所有活跃归属路径与遗留路径的去重汇总视图（向后兼容只读访问） */
   injectedPaths: string[];
   /** 最近一次更新的 ISO 时间戳 */
   updatedAt: string;

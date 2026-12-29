@@ -28,6 +28,7 @@ import {
   STATUS_LABELS,
   TAB_STYLE_OPTIONS,
   THEME_MODE_OPTIONS,
+  UNSUPPORTED_WEB_HOST_MESSAGE,
 } from './copy';
 import { QUICK_PICK_SEPARATOR_KIND } from './quickPickController';
 
@@ -149,15 +150,25 @@ export function buildMainMenuItems(params: {
   const matchedPreset = detectMatchingPreset(config);
   const pendingSuffix = pendingReload ? '（待重载窗口）' : '';
 
+  const isUnsupportedHost = Boolean(snapshot.unsupportedHost);
   const isEffectivelyEnabled =
-    config.enabled && snapshot.resolved && snapshot.isPatched;
-  const isPathError = config.enabled && !snapshot.resolved;
+    !isUnsupportedHost &&
+    config.enabled &&
+    snapshot.resolved &&
+    snapshot.isPatched;
+  const isPathError = !isUnsupportedHost && config.enabled && !snapshot.resolved;
   const isNotInjected =
-    config.enabled && snapshot.resolved && !snapshot.isPatched;
+    !isUnsupportedHost &&
+    config.enabled &&
+    snapshot.resolved &&
+    !snapshot.isPatched;
 
   let toggleLabel: string;
   let toggleDetail: string;
-  if (isEffectivelyEnabled) {
+  if (isUnsupportedHost) {
+    toggleLabel = `$(globe) 当前状态：${STATUS_LABELS.unsupportedHost}`;
+    toggleDetail = UNSUPPORTED_WEB_HOST_MESSAGE;
+  } else if (isEffectivelyEnabled) {
     toggleLabel = `$(pass-filled) 当前状态：${STATUS_LABELS.enabled} — 点击禁用并还原`;
     toggleDetail = '禁用全局开关并安全还原原始 workbench.html';
   } else if (isPathError) {
@@ -294,7 +305,11 @@ export function buildMainMenuItems(params: {
     },
     {
       label: '$(info) 查看 workbench.html 路径与注入状态',
-      description: isPathError ? STATUS_LABELS.pathError : undefined,
+      description: isUnsupportedHost
+        ? STATUS_LABELS.unsupportedHost
+        : isPathError
+          ? STATUS_LABELS.pathError
+          : undefined,
       detail: '诊断当前探测到的目标文件路径、注入标记与纯净备份状态',
       actionId: 'showDiagnostics',
     },
@@ -541,7 +556,14 @@ export function buildDiagnosticsMenuItems(params: {
 
   const statusItems: DiagnosticsMenuItem[] = [];
 
-  if (!snapshot.resolved) {
+  if (snapshot.unsupportedHost) {
+    statusItems.push({
+      label: `$(globe) 运行宿主状态：${STATUS_LABELS.unsupportedHost}`,
+      description: '只读状态',
+      detail: snapshot.errorMessage || UNSUPPORTED_WEB_HOST_MESSAGE,
+      readOnly: true,
+    });
+  } else if (!snapshot.resolved) {
     statusItems.push({
       label: `$(error) 路径探测状态：${STATUS_LABELS.pathError}`,
       description: '只读状态',
