@@ -26,7 +26,7 @@
   - **快捷控制面板（QuickPick）**：支持子菜单原生返回导航与统一分组对齐，一站式完成启用/禁用切换、预设切换、14 个模块多选开关、**JSON 配置档案导出与导入**、模糊度/不透明度/圆角/动效倍率/标签页动效/光标风格与单色光标颜色/主题模式，以及二级“更多视觉与动效参数”（亮度、饱和度、缓动曲线、侧边栏 Emoji 指示）、路径诊断与 **CSS 实时预览**。
   - **预览当前生成的 CSS**：无需修改 `workbench.html`，可随时在新标签页查看当前配置与主题状态生成的完整 CSS，头部清晰区分 14 个 UI 区域模块计数与附加样式分段（光标、排版、自定义 CSS）。
   - **底部状态栏一键控制**：实时显示当前状态（`已启用` / `未注入` / `路径异常` / `已禁用` / `待重载`），路径探测失败时高亮错误背景色，未注入与待重载时高亮警告背景色；悬停提示已启用模块数（如 `13/14`）、当前预设与注入状态，点击直接打开控制面板。
-  - **配置变更与外部 CSS 自动联动**：修改 `teririStyle.*` 设置或保存 `teririStyle.customCssPath` 指向的外部自定义 CSS 文件（兼容编辑器原子替换保存）后，自动防抖（600ms）重新生成并注入样式，并在内容无变更时短路跳过；重载提示与错误弹窗采用非阻塞派发并支持并发弹窗去重；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
+  - **配置变更与外部 CSS 自动联动**：修改 `teririStyle.*` 设置或保存 `teririStyle.customCssPath` 指向的外部自定义 CSS 文件（支持绝对路径与 `~/` 主目录路径，自动拦截相对路径与目录路径，解析符号链接真实目标并兼容编辑器原子替换保存）后，仅当前聚焦窗口执行自动防抖（600ms）重新生成并注入样式，避免多窗口并发写锁冲突，并在内容无变更时短路跳过；监听遇到父目录缺失或临时异常时支持指数退避延迟恢复并在诊断面板展示路径解析、可读性与健康态；重载提示与错误弹窗采用非阻塞派发并支持并发弹窗去重；`theme.mode` 为 `auto` 时通过纯 CSS 实时响应主题切换，无需重写 `workbench.html` 或弹窗重载。
 - **多主题语义适配、纯合成层性能与无障碍友好**
   - **原生主题与高对比度双向防护**：基于 VS Code 原生语义令牌（`--vscode-editorWidget-background`、`--vscode-menu-background`、`--vscode-widget-border`、`--vscode-contrastBorder` 等）动态派生并在 `.monaco-workbench` 作用域实时重算复合 CSS 变量，完整适配深色（`vs-dark`，低半径柔和文字发光）、浅色（`vs`，亮度收敛至 `<= 105%` 且关闭文字发光晕染）及高对比度（`hc-black` / `hc-light`，在 `auto` / `dark` / `light` 模式下均强制使用不透明原生背景并关闭模糊、投影、文字与光标光晕）主题。
   - **纯合成层动画与低开销默认策略**：核心列表与交互动效优先使用纯合成层属性（`transform` / `opacity`），移除全屏模糊遮罩与非合成层宽度收缩；悬停提示框内置横向防溢出约束（`overflow-wrap: anywhere`）；`teririStyle.modules.windowTransition` 默认关闭以降低窗口缩放时的布局重排开销。
@@ -118,9 +118,9 @@
    - 一键启用/禁用或重新应用样式；
    - 在 5 套内置预设方案间快速切换；
    - 打开多选面板勾选/取消 14 个样式模块；
-   - 导出或导入标准 JSON 配置档案，实现跨设备配置迁移（自动保护本机 `workbenchHtmlPath`）；
+   - 导出或导入标准 JSON 配置档案，实现同机与跨设备配置迁移（支持对称选择是否包含本地外部 CSS 路径、前置类型校验保留原值、导入前差异确认与增量写入，并始终保护本机 `workbenchHtmlPath`）；
    - 快速微调模糊度、不透明度、圆角、动效倍率、标签页风格、光标风格与单色光标颜色、主题模式，以及“更多视觉与动效参数”中的亮度、饱和度、缓动曲线与侧边栏 Emoji 指示图标；
-   - 查看当前探测到的 `workbench.html` 路径、注入状态与备份状态，或一键**预览当前生成的 CSS**。
+   - 查看当前探测到的 `workbench.html` 路径、注入状态、备份状态及外部自定义 CSS 路径解析/符号链接真实目标/监听健康态，或一键**预览当前生成的 CSS**。
 3. **修改设置自动生效**：默认开启 `teririStyle.autoApplyOnConfigChange`，在 VS Code 设置页面调整任意样式参数后，扩展会自动防抖（600ms）重新生成并注入，再按 `reloadStrategy` 提示重载窗口；切换深浅色或高对比度主题时，`auto` 模式会自动通过纯 CSS 实时生效，无需重载。
 
 > **关于 VS Code“安装似乎已损坏”提示**：由于样式注入修改了 `workbench.html`，VS Code 首次重载后可能会在右下角弹出“您的 Code 安装似乎已损坏”提示，点击该提示的齿轮图标选择“不再显示”即可（本扩展不会修改任何核心业务逻辑，并保留完整纯净备份）。
@@ -158,7 +158,7 @@
 | `teririStyle.openSettings` | `Teriri 样式: 打开扩展设置` | 直接跳转到本扩展的 VS Code 设置面板 |
 | `teririStyle.previewCss` | `Teriri 样式: 预览当前生成的 CSS` | 基于当前生效配置与主题状态在新标签页预览完整 CSS（不修改 `workbench.html`，便于排查自定义 CSS 与模块效果） |
 | `teririStyle.exportProfile` | `Teriri 样式: 导出配置档案 (JSON)` | 将当前配置导出为带版本字段（`schemaVersion: 1`）的标准 JSON 档案（默认排除本机 `workbenchHtmlPath`） |
-| `teririStyle.importProfile` | `Teriri 样式: 导入配置档案 (JSON)` | 从 JSON 配置档案严格校验、范围钳制并批量写入应用配置（自动保护本机路径不被覆写） |
+| `teririStyle.importProfile` | `Teriri 样式: 导入配置档案 (JSON)` | 从 JSON 配置档案执行前置类型与枚举校验（非法项保留本机原值）、对称选择是否导入外部 CSS 路径、展示差异确认并仅增量写入变更配置（始终保护本机 `workbenchHtmlPath`） |
 
 ---
 
@@ -236,7 +236,7 @@
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `teririStyle.customCss` | `string` | `""` | 直接追加在生成样式末尾的内联 CSS 片段 |
-| `teririStyle.customCssPath` | `string` | `""` | 外部自定义 CSS 文件路径（支持绝对路径与 `~/` 用户目录路径）；开启 `autoApplyOnConfigChange` 后保存文件会自动防抖联动重注入 |
+| `teririStyle.customCssPath` | `string` | `""` | 外部自定义 CSS 文件路径（仅支持绝对路径或以 `~/` 开头的用户目录路径，自动拦截相对路径与目录路径并解析符号链接真实目标）；开启 `autoApplyOnConfigChange` 后保存文件由聚焦窗口自动防抖联动重注入，并可在诊断面板查看健康态 |
 
 ---
 

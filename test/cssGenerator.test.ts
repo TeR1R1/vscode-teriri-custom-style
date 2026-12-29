@@ -144,6 +144,39 @@ describe('样式生成器（styles/generator）', () => {
       const missingResult = generateCss(missingConfig, { assetsRoot: REPO_ROOT });
       assert.equal(missingResult.warnings.length, 1);
       assert.match(missingResult.warnings[0], /未能读取外部自定义 CSS 文件/);
+
+      // 相对路径应被明确拦截并输出清晰中文告警
+      const relativeConfig = parseConfig(
+        createMapConfigReader({
+          customCssPath: './relative-extra.css',
+        }),
+      );
+      const relativeResult = generateCss(relativeConfig, { assetsRoot: REPO_ROOT });
+      assert.equal(relativeResult.warnings.length, 1);
+      assert.match(relativeResult.warnings[0], /必须为绝对路径或以 ~\/ 开头/);
+
+      // 目录路径应被提前拦截，避免抛出原始 EISDIR
+      const dirConfig = parseConfig(
+        createMapConfigReader({
+          customCssPath: tmpDir,
+        }),
+      );
+      const dirResult = generateCss(dirConfig, { assetsRoot: REPO_ROOT });
+      assert.equal(dirResult.warnings.length, 1);
+      assert.match(dirResult.warnings[0], /指向了目录而非文件/);
+      assert.doesNotMatch(dirResult.warnings[0], /EISDIR/);
+
+      // 符号链接指向的外部 CSS 文件应正常读取并追加
+      const symlinkFile = path.join(tmpDir, 'symlink-extra.css');
+      fs.symlinkSync(customFile, symlinkFile);
+      const symlinkConfig = parseConfig(
+        createMapConfigReader({
+          customCssPath: symlinkFile,
+        }),
+      );
+      const symlinkResult = generateCss(symlinkConfig, { assetsRoot: REPO_ROOT });
+      assert.equal(symlinkResult.warnings.length, 0);
+      assert.match(symlinkResult.css, /\.custom-file-rule \{ opacity: 0\.9; \}/);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### 配置档案对称校验与外部 CSS 监听加固
+
+- **配置档案前置类型校验、对称路径选择与差异确认**
+  - 在 `src/config/profile.ts` 中为所有已知配置键补充前置类型与枚举校验（布尔值、有限数值、合法枚举、非空 `cursor.color` 与字符串），非法值不再经 `parseConfig` 静默回退为 `DEFAULT_CONFIG` 覆写现有配置，而是保留 `baseConfig` 原值并记入 `invalidKeys`。
+  - `ParsedProfileResult` 改为仅将与 `baseConfig` 存在真实差异的合法键纳入 `settingsToApply` 与 `changedKeys`，并新增 `inspectProfileJson` 预检档案中的非空外部 CSS 路径；保持 `schemaVersion: 1` 向后兼容与 `workbenchHtmlPath` 强制排除。
+  - 改造 `importProfileFlow`：检测到档案含非空外部 CSS 路径时弹出与导出对称的 QuickPick 选项（默认跳过）；写入前展示模态差异确认弹窗（列出实际变更项数、是否涉及内联自定义 CSS 片段或外部自定义 CSS 路径及跳过/无效配置摘要）；变更数为 0 时直接提示已一致并跳过写入；确认后仅增量写入变更键并汇报真实变更数。
+- **外部 CSS 多窗口聚焦守卫、统一路径校验与符号链接监听恢复**
+  - 在 `src/config/autoSync.ts` 抽取纯函数守卫 `shouldTriggerCustomCssSync` 并在 `StyleService.handleCustomCssFileChange` 中接入 `vscode.window.state.focused` 校验，确保多窗口同时打开时仅聚焦窗口触发防抖同步与重载提示。
+  - 新增共享路径解析与校验模块 `src/styles/customCssPath.ts`，供 `generateCss` 与 `CustomCssWatcher` 共用：拒绝非绝对且非 `~/` 开头的相对路径，通过 `fs.statSync` 提前拦截目录路径防止触发原始 `EISDIR` 并输出清晰中文告警。
+  - `CustomCssWatcher` 通过 `fs.realpathSync` 解析符号链接真实目标并监听真实父目录与文件名；维护 `idle`/`watching`/`retrying`/`error` 健康状态与最近错误记录，支持带指数退避间隔与重试上限的延迟恢复，在 `stop()`/`dispose()` 时彻底释放全部定时器与 `FSWatcher` 句柄；替换 `StyleService` 中的空 `onError` 回调。
+- **诊断面板外部 CSS 可观测性、回归测试与文档同步**
+  - 在 `StyleService` 新增 `inspectCustomCssStatus` 快照查询接口，并在诊断面板（`buildDiagnosticsMenuItems`）展示外部自定义 CSS 的解析路径、符号链接真实目标、文件可读性、监听健康态及最近异常原因。
+  - 补全 `profile`、`copyAndControlPanel`、`autoSync`、`customCssWatcher` 与 `cssGenerator` 回归测试，并同步更新 `README.md` 与 `CHANGELOG.md`。
+
 ### 注入安全、状态对齐、平台发布与质量门禁（P2 批次 1）
 
 - **目录级权限指引、原子写入与多窗口同步保护**

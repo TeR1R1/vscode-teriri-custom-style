@@ -81,6 +81,29 @@ export function shouldTriggerAutoApply(params: {
 }
 
 /**
+ * 判断外部自定义 CSS 文件变更时是否应触发自动同步：
+ * 与 shouldTriggerAutoApply 保持一致，仅在当前窗口聚焦、全局启用、自动联动开启且已配置路径时触发，
+ * 避免多窗口同时打开时并发争抢文件锁与重复弹出重载提示。
+ */
+export function shouldTriggerCustomCssSync(params: {
+  config: TeririStyleConfig;
+  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口跳过自动同步） */
+  isWindowFocused?: boolean;
+}): boolean {
+  const { config, isWindowFocused = true } = params;
+
+  if (!isWindowFocused) {
+    return false;
+  }
+
+  if (!config.enabled || !config.autoApplyOnConfigChange) {
+    return false;
+  }
+
+  return config.customCssPath.trim().length > 0;
+}
+
+/**
  * 带防抖合并与嵌套重入抑制的异步任务调度器：
  * - 在连续多次修改配置时，通过 delayMs 防抖合并为一次执行；
  * - 通过 runSuppressed 包裹批量写入操作（如切换预设、多选模块、恢复默认），
