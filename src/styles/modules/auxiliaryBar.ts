@@ -50,7 +50,7 @@ export function buildAuxiliaryBarModule(config: TeririStyleConfig): string {
       '.part.auxiliarybar .composite.title .action-item.checked .action-label {',
       '  transform: scale(1.03);',
       '}',
-      '.part.auxiliarybar > .content > .composite-viewlet {',
+      '.part.auxiliarybar > .content > .composite.viewlet {',
       '  animation: teririFadeIn var(--teriri-duration-fast) var(--teriri-easing);',
       '}',
     );

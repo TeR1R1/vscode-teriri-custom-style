@@ -64,7 +64,7 @@ export function buildTabsModule(config: TeririStyleConfig): string {
     '.tabs-container > .tab.active {',
     '  border-bottom: 1px solid var(--tab-border-bottom-color);',
     '  color: var(--vscode-tab-activeForeground);',
-    '  text-shadow: 0 0 1px var(--vscode-tab-activeForeground);',
+    '  text-shadow: var(--teriri-text-shadow-active);',
     '  box-shadow: inset 0 -6px 16px -16px var(--tab-border-bottom-color);',
     '}',
     '.tabs-container > .tab.active:hover {',
