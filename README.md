@@ -12,6 +12,7 @@
 - [内置预设方案一览](#内置预设方案一览)
 - [命令一览](#命令一览)
 - [完整配置项说明](#完整配置项说明)
+- [JSON 配置档案与外部 CSS 实时监听](#json-配置档案与外部-css-实时监听)
 - [权限与常见问题排查](#权限与常见问题排查)
 - [本地开发、打包与发布指南](#本地开发打包与发布指南)
 
@@ -166,7 +167,7 @@
 
 ## 完整配置项说明
 
-所有配置项均使用统一前缀 `teririStyle.*`，在 VS Code 设置界面中按以下 6 大分组展示：
+所有配置项均使用统一前缀 `teririStyle.*`（共 43 项，均声明应用级作用域 `"scope": "application"`），在 VS Code 设置界面中按以下 6 大分组展示：
 
 ### 1. 基础与注入设置
 
@@ -175,39 +176,39 @@
 | `teririStyle.enabled` | `boolean` | `true` | 全局总开关：控制是否启用 Teriri 样式与动效（开启自动联动时修改后 600ms 自动应用或还原） |
 | `teririStyle.reloadStrategy` | `'prompt' \| 'auto' \| 'none'` | `'prompt'` | 应用或还原后的窗口重载策略：`prompt`（弹窗确认）/ `auto`（自动重载）/ `none`（仅通知） |
 | `teririStyle.workbenchHtmlPath` | `string` | `""` | 手动指定 VS Code 安装目录或 `workbench.html`（含 `workbench.esm.html`）完整路径；留空自动探测 |
-| `teririStyle.autoApplyOnConfigChange` | `boolean` | `true` | 修改扩展设置后自动防抖（600ms）重新生成并注入样式 |
+| `teririStyle.autoApplyOnConfigChange` | `boolean` | `true` | 修改扩展设置或保存 `teririStyle.customCssPath` 外部自定义 CSS 文件后，仅由当前聚焦窗口自动防抖（600ms）重新生成并注入样式 |
 | `teririStyle.ui.showStatusBar` | `boolean` | `true` | 是否在底部状态栏显示快捷控制按钮 |
 
 ### 2. 模块开关（15 个区域模块）
 
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `teririStyle.modules.glassmorphism` | `boolean` | `true` | 毛玻璃与背景透明基础支持（窗口透明容器、底色统一、基础圆角） |
-| `teririStyle.modules.sidebar` | `boolean` | `true` | 侧边栏与资源管理器样式及动效（入场、展开过渡、文件状态图标、扩展列表） |
-| `teririStyle.modules.editor` | `boolean` | `true` | 编辑器区域（当前行号放大高亮、粘性代码导航毛玻璃、面包屑、提示灯泡、关键字光效） |
+| `teririStyle.modules.glassmorphism` | `boolean` | `true` | 毛玻璃与背景透明基础支持（工作台底色统一、标签栏与输入框透明容器、分割线边框与基础列表行圆角） |
+| `teririStyle.modules.sidebar` | `boolean` | `true` | 侧边栏与资源管理器样式及动效（文件列表纯合成层入场与选中过渡、可选 Emoji 状态指示图标与扩展列表位偏移保护） |
+| `teririStyle.modules.editor` | `boolean` | `true` | 编辑器区域（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑入场动画与关键字高亮光效） |
 | `teririStyle.modules.tabs` | `boolean` | `true` | 标签页样式与新建/移动/激活/悬停动效 |
-| `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板、顶部命令中心、查找替换、代码补全、内联对话浮层与悬停提示框 |
+| `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板与浮层弹窗（Quick Input 命令框、顶部命令中心、查找替换窗口、代码补全、悬停提示框与内联对话浮层） |
 | `teririStyle.modules.statusBar` | `boolean` | `true` | 底部状态栏圆角、微透明玻璃质感与状态项交互过渡 |
 | `teririStyle.modules.activityBar` | `boolean` | `true` | 活动栏（左/右/顶/底布局）图标过渡、微透明背景、分隔边框与选中高亮动效 |
 | `teririStyle.modules.notifications` | `boolean` | `true` | 通知中心与弹出通知毛玻璃背景、圆角及入场动效 |
-| `teririStyle.modules.menus` | `boolean` | `true` | 右键菜单、上下文下拉菜单、代码操作菜单（Quick Fix / 重构）与悬停提示框毛玻璃及入场动效 |
+| `teririStyle.modules.menus` | `boolean` | `true` | 右键菜单、上下文下拉浮层与代码操作菜单（Quick Fix / 重构）的毛玻璃、圆角及入场动效 |
 | `teririStyle.modules.scrollbar` | `boolean` | `true` | 滚动条圆角外观、列表侧滑入场与聚焦放大过渡动效 |
-| `teririStyle.modules.panel` | `boolean` | `true` | 底部面板（终端、输出、问题与调试控制台）四向标题栏圆角、对称分隔边框、微透明表面与标签切换纯合成层动效 |
+| `teririStyle.modules.panel` | `boolean` | `true` | 底部面板（终端、输出、问题与调试控制台）四向标题栏圆角、对称分隔边框、微透明表面与标签切换纯合成层动效（不影响终端画布文字清晰度） |
 | `teririStyle.modules.auxiliaryBar` | `boolean` | `true` | 副侧边栏（Chat / 大纲 / 辅助视图）微透明表面、左右停靠对称边框、列表行圆角与标签/视图切换纯合成层动效 |
 | `teririStyle.modules.dialogs` | `boolean` | `true` | 模态确认对话框与内联 Peek 视图的毛玻璃质感、圆角阴影与纯合成层入场动画 |
-| `teririStyle.modules.titleBar` | `boolean` | `true` | 顶部自定义标题栏微透明表面、分隔边框，以及菜单按钮、布局控件与命令中心的圆角玻璃质感（保留窗口拖拽与控制按钮热区） |
-| `teririStyle.modules.windowTransition` | `boolean` | `false` | 窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画（默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销） |
+| `teririStyle.modules.titleBar` | `boolean` | `true` | 顶部自定义标题栏微透明表面、分隔边框，以及菜单按钮、布局控件与命令中心的圆角玻璃质感（完整保留窗口拖拽区与窗口控制按钮热区） |
+| `teririStyle.modules.windowTransition` | `boolean` | `false` | 窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画（排除终端容器，需同时开启总动效开关；默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销） |
 
 ### 3. 视觉参数
 
 | 配置项 | 类型 | 默认值 | 范围与说明 |
 | --- | --- | --- | --- |
-| `teririStyle.visual.blur` | `number` | `12` | 毛玻璃背景模糊半径（`0–40` px） |
+| `teririStyle.visual.blur` | `number` | `12` | 毛玻璃背景模糊半径（`0–40px`） |
 | `teririStyle.visual.opacity` | `number` | `0.2` | 浮层与弹窗背景不透明度（`0–1`，`0` 完全透明，`1` 完全不透明） |
-| `teririStyle.visual.brightness` | `number` | `120` | 毛玻璃背景亮度百分比（`50–200` %） |
-| `teririStyle.visual.saturate` | `number` | `120` | 毛玻璃背景饱和度百分比（`50–250` %） |
+| `teririStyle.visual.brightness` | `number` | `120` | 毛玻璃背景亮度百分比（`50–200%`） |
+| `teririStyle.visual.saturate` | `number` | `120` | 毛玻璃背景饱和度百分比（`50–250%`） |
 | `teririStyle.visual.borderRadius` | `number` | `12` | 弹窗、菜单、提示框与悬停提示框圆角半径（`0–28px`） |
-| `teririStyle.visual.listRowBorderRadius` | `number` | `4` | 列表行（资源管理器文件项、命令面板选项等）圆角半径（`0–16` px） |
+| `teririStyle.visual.listRowBorderRadius` | `number` | `4` | 列表行（资源管理器文件项、命令面板选项等）圆角半径（`0–16px`） |
 
 ### 4. 动效参数
 
@@ -215,7 +216,7 @@
 | --- | --- | --- | --- |
 | `teririStyle.motion.enabled` | `boolean` | `true` | 动效总开关；关闭后禁用全部过渡与关键帧动画 |
 | `teririStyle.motion.durationScale` | `number` | `1` | 全局动画时长倍率（`0.2–3`，小于 `1` 更快，大于 `1` 更慢） |
-| `teririStyle.motion.baseDuration` | `number` | `300` | 基础动画与窗口过渡参考时长（`50–1000` ms） |
+| `teririStyle.motion.baseDuration` | `number` | `300` | 基础动画与窗口过渡参考时长（`50–1000ms`） |
 | `teririStyle.motion.easing` | `string` | `'smooth'` | 缓动曲线预设：`smooth`（流畅）/ `bouncy`（弹性）/ `snappy`（利落）/ `linear`（线性） |
 | `teririStyle.motion.tabStyle` | `string` | `'flip'` | 新建标签页动效风格：`flip`（3D 翻转）/ `scale`（缩放弹出）/ `slide`（横向滑入） |
 | `teririStyle.motion.respectReducedMotion` | `boolean` | `true` | 是否遵循系统“减弱动态效果”（`prefers-reduced-motion: reduce`）无障碍设置 |
@@ -224,14 +225,14 @@
 
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `teririStyle.theme.mode` | `'auto' \| 'dark' \| 'light'` | `'auto'` | 毛玻璃与阴影的深浅色及高对比度适配策略（`auto` 通过纯 CSS 随当前 VS Code 主题实时切换，无需重载窗口） |
-| `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'solid'` | 光标风格：自定义单色光标（默认）/ 彩虹流光 / 原生光标 |
-| `teririStyle.cursor.width` | `number` | `2` | 自定义光标宽度（`1–8` px，`default` 模式下不生效） |
-| `teririStyle.cursor.glow` | `boolean` | `false` | 是否启用光标柔和发光光晕（默认关闭，`default` 模式下不生效） |
+| `teririStyle.theme.mode` | `'auto' \| 'dark' \| 'light'` | `'auto'` | 毛玻璃、边框与阴影的深浅色及高对比度适配策略：`auto` 通过纯 CSS 随当前 VS Code 深色/浅色/高对比度主题实时免重载切换；`dark` 与 `light` 强制指定色调，但在高对比度主题（`.hc-black` / `.hc-light`）下仍自动降级保护 |
+| `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'solid'` | 光标风格：自定义单色光标（默认）/ 彩虹流光 / 原生光标（完整兼容 `block-outline` 空心框光标不遮挡字符） |
+| `teririStyle.cursor.width` | `number` | `2` | 自定义光标宽度（`1–8px`，仅作用于线形光标，`default` 模式下不生效） |
+| `teririStyle.cursor.glow` | `boolean` | `false` | 是否启用光标柔和发光光晕（默认关闭，`default` 模式及高对比度主题下不生效） |
 | `teririStyle.cursor.color` | `string` | `'#00e5ff'` | 自定义单色光标颜色（仅 `cursor.style = 'solid'` 时生效） |
 | `teririStyle.typography.uiFontFamily` | `string` | `""` | 自定义 VS Code 主界面字体族；留空保持系统默认 |
 | `teririStyle.typography.hoverFontFamily` | `string` | `""` | 代码悬停提示框字体族；默认留空以继承 VS Code 原生字体 |
-| `teririStyle.typography.keywordHighlightSelector` | `string` | `'span.mtk8'` | 关键字高亮光效 Token 选择器；留空可禁用关键字光效 |
+| `teririStyle.typography.keywordHighlightSelector` | `string` | `'span.mtk8'` | 关键字高亮光效 Token 选择器；留空可禁用关键字光效（浅色与高对比度主题自动关闭发光） |
 | `teririStyle.sidebar.showEmojiIndicator` | `boolean` | `false` | 是否在资源管理器选中或悬停文件项右侧显示经典 Emoji 指示图标（🔍 / 👈）；默认关闭以保持文件树简洁对齐 |
 
 ### 6. 自定义扩展 CSS
@@ -240,6 +241,62 @@
 | --- | --- | --- | --- |
 | `teririStyle.customCss` | `string` | `""` | 直接追加在生成样式末尾的内联 CSS 片段 |
 | `teririStyle.customCssPath` | `string` | `""` | 外部自定义 CSS 文件路径（仅支持绝对路径或以 `~/` 开头的用户目录路径，自动拦截相对路径与目录路径并解析符号链接真实目标）；开启 `autoApplyOnConfigChange` 后保存文件由聚焦窗口自动防抖联动重注入，并可在诊断面板查看健康态 |
+
+### 7. 配置项与模块开关依赖关系
+
+部分细粒度参数需配合对应模块或前置总开关才会生效：
+
+| 配置项 | 生效依赖条件 | 说明 |
+| --- | --- | --- |
+| `teririStyle.sidebar.showEmojiIndicator` | `modules.sidebar = true` | 仅在开启侧边栏模块时输出文件树 Emoji 指示规则（动效部分额外受 `motion.enabled` 控制） |
+| `teririStyle.typography.keywordHighlightSelector` | `modules.editor = true` | 仅在开启编辑器模块时生成关键字静态光效，浅色与高对比度主题自动关闭 |
+| `teririStyle.typography.hoverFontFamily` | `modules.commandPalette = true` | 悬停提示框样式由 `commandPalette` 模块统一承载，关闭该模块后不输出悬停字体规则 |
+| `teririStyle.motion.tabStyle` | `modules.tabs = true` 且 `motion.enabled = true` | 仅在开启标签页模块与总动效开关时应用 `flip` / `scale` / `slide` 入场动画 |
+| `teririStyle.modules.windowTransition` | `motion.enabled = true` | 关闭动效总开关后不输出窗口平移过渡规则 |
+| `teririStyle.motion.durationScale` / `baseDuration` / `easing` / `respectReducedMotion` | `motion.enabled = true` | 动效总开关关闭后所有过渡与关键帧均不生成 |
+| `teririStyle.cursor.width` / `cursor.glow` | `cursor.style !== 'default'` | 独立于 15 个 UI 区域模块（归属附加样式分段）；`cursor.color` 仅在 `cursor.style = 'solid'` 时生效 |
+| `teririStyle.customCssPath` 实时监听 | `enabled = true` 且 `autoApplyOnConfigChange = true` | 仅在启用扩展、开启配置自动联动且当前窗口聚焦时自动防抖重注入 |
+
+---
+
+## JSON 配置档案与外部 CSS 实时监听
+
+### 标准 JSON 配置档案格式（`exportProfile` / `importProfile`）
+
+执行 **`Teriri 样式: 导出配置档案 (JSON)`** 会生成带架构版本号的标准 JSON 文件，方便同机备份与跨设备迁移：
+
+```json
+{
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-28T00:00:00.000Z",
+  "settings": {
+    "enabled": true,
+    "reloadStrategy": "prompt",
+    "modules.titleBar": true,
+    "visual.blur": 12,
+    "theme.mode": "auto"
+  }
+}
+```
+
+- **字段说明**：
+  - `schemaVersion`：架构版本号，当前固定为 `1`（导入时严格校验，拒绝非对象结构、缺失 `settings` 或不支持的版本号）；
+  - `exportedAt`：ISO-8601 格式的导出时间戳；
+  - `settings`：相对于 `teririStyle` 命名空间的扁平配置键值映射（自动忽略未知键及 `__proto__` / `constructor` / `prototype` 等敏感键）。
+- **本机路径保护策略**：
+  - `workbenchHtmlPath` 强绑定本机安装目录，导出与导入时**始终强制排除**；
+  - `customCssPath` 默认在导出与导入时均排除，当检测到非空外部 CSS 路径时会弹出对称 QuickPick 选项供用户显式确认是否包含。
+- **导入安全校验与增量写入**：
+  - 对所有已知配置键执行前置类型与枚举校验（布尔值、有限数值、合法枚举、非空 `cursor.color` 与字符串），非法值不会回退为默认值覆写本机配置，而是**保留当前本机原值**并记入拦截摘要；
+  - 合法数值经 `parseConfig` 自动执行上下限范围钳制；
+  - 写入前弹出模态差异确认弹窗（展示实际变更项数、是否涉及内联或外部自定义 CSS，以及跳过/拦截项摘要）；若实际变更数为 `0`，则直接提示无需写入（存在非法项时使用警告级别提示），确认后仅增量写入差异键。
+
+### 外部自定义 CSS 实时监听（`customCssPath`）前提与边界限制
+
+- **启用前提**：需同时满足 `teririStyle.enabled = true`、`teririStyle.autoApplyOnConfigChange = true` 且 `teririStyle.customCssPath` 非空；多窗口并行打开时，仅**当前聚焦窗口**响应变更并触发 600ms 防抖重注入，避免多窗口并发写锁冲突。
+- **路径校验与符号链接解析**：仅接受绝对路径或以 `~/` 开头的用户目录路径，自动拦截相对路径与目录路径（避免触发原始 `EISDIR`）；通过 `fs.realpathSync` 解析 dotfiles 等场景下的符号链接真实目标。
+- **父目录监听与原子保存兼容**：监听器挂载在真实目标文件的父目录上并按文件名过滤，兼容主流编辑器先写临时文件再重命名替换（atomic save）的保存方式，并在目标文件内容无实际变化时短路跳过写盘。
+- **异常恢复与安全降级边界**：当父目录暂不存在、权限受限（`EACCES` / `EPERM`）或底层 `fs.watch` 抛错时，监听器不会阻塞主流程，而是进入 `retrying` 状态按指数退避策略延迟重试（初始 `1000ms`、上限 `30000ms`、最多 `5` 次）；达到重试上限或路径校验失败时安全降级为 `error` 状态，可在快捷控制面板的诊断视图查看解析路径、真实目标、文件可读性、监听健康态（`idle` / `watching` / `retrying` / `error`）与最近异常原因。
 
 ---
 
@@ -293,7 +350,7 @@ VS Code 升级时会用新版纯净文件覆盖 `workbench.html`。升级完成�
 # 安装依赖
 npm install
 
-# 静态规范与运行时 CSS 资产检查
+# 基于 TypeScript AST 的静态规范与资产约束检查
 npm run lint
 
 # TypeScript 严格模式类型检查（同时覆盖 src/ 与 test/）
@@ -311,15 +368,81 @@ npm run watch
 # 运行全部单元测试（自动清理 out-test/ 后使用 Node.js 内置 node:test 执行）
 npm test
 
-# 打包为 .vsix 安装包（自动触发生产构建）
+# 打包为 .vsix 安装包（自动经 vscode:prepublish 触发生产构建）
 npm run package
 
 # 校验 .vsix 产物完整性（确认已压缩、含必需资产且不含 .map / sourceMappingURL）
 npm run verify:vsix
 ```
 
+### 项目目录结构
+
+```text
+.
+├── src/
+│   ├── extension.ts                # 扩展激活与卸载生命周期入口
+│   ├── uninstall.ts                # vscode:uninstall 独立卸载清理脚本
+│   ├── constants.ts                # 命名空间、标记与路径常量
+│   ├── types.ts                    # 配置、模块、注入快照与监听器类型定义
+│   ├── commands/
+│   │   └── registerCommands.ts     # 12 个扩展命令注册
+│   ├── config/
+│   │   ├── defaults.ts             # 43 项配置默认值（与 package.json 双向校验）
+│   │   ├── parser.ts               # 配置解析、范围钳制与枚举校验
+│   │   ├── presets.ts              # 15 个模块元数据（MODULE_METADATA）与 5 套内置预设
+│   │   ├── profile.ts              # 标准 JSON 配置档案（schemaVersion: 1）导入导出
+│   │   └── autoSync.ts             # 配置变更与外部 CSS 聚焦窗口防抖守卫
+│   ├── injector/
+│   │   ├── errors.ts               # 文件系统错误分类与跨平台权限修复指引
+│   │   ├── pathResolver.ts         # 跨平台 workbench.html / workbench.esm.html 自动探测
+│   │   ├── htmlPatcher.ts          # 幂等注释标记注入与字节级还原（保留 CRLF/LF）
+│   │   └── fileInjector.ts         # 原子写入、文件锁互斥、备份保护与 v2 多编辑器卸载状态
+│   ├── services/
+│   │   ├── styleService.ts         # 核心样式编排、Web 宿主守卫与诊断快照服务
+│   │   ├── customCssWatcher.ts     # 生命周期受控外部 CSS 监听器（符号链接与指数退避恢复）
+│   │   └── reloadStrategy.ts       # 非阻塞重载策略派发与并发去重
+│   ├── styles/
+│   │   ├── generator.ts            # 按需模块拼装与 CSS 实时预览文档生成
+│   │   ├── sanitizer.ts            # 颜色、字体族与 CSS 选择器安全清洗
+│   │   ├── customCssPath.ts        # 外部 CSS 路径规范化、目录拦截与符号链接解析
+│   │   └── modules/                # 纯 TypeScript 按 UI 域拆分的样式模块
+│   │       ├── index.ts            # 模块聚合导出
+│   │       ├── variables.ts        # 多主题语义令牌与高对比度双向防护
+│   │       ├── keyframes.ts        # 共享合成层关键帧
+│   │       ├── reducedMotion.ts    # prefers-reduced-motion 按模块动态注册
+│   │       ├── glassmorphism.ts    # 毛玻璃与透明背景基础支持
+│   │       ├── sidebar.ts          # 侧边栏与资源管理器
+│   │       ├── editor.ts           # 编辑器区域（粘性滚动、行号、面包屑、关键字光效）
+│   │       ├── tabs.ts             # 标签页（flip / scale / slide）
+│   │       ├── commandPalette.ts   # 命令面板、代码补全、悬停提示框与内联对话浮层
+│   │       ├── chrome.ts           # 底部状态栏与活动栏
+│   │       ├── overlays.ts         # 通知中心、右键菜单、上下文浮层与代码操作菜单
+│   │       ├── scrollbar.ts        # 滚动条与列表动效
+│   │       ├── panel.ts            # 底部面板（四向标题栏圆角与终端保护）
+│   │       ├── auxiliaryBar.ts     # 副侧边栏（Chat / 大纲 / 辅助视图）
+│   │       ├── dialogs.ts          # 模态对话框与内联 Peek 视图
+│   │       ├── titleBar.ts         # 顶部自定义标题栏（第 15 个模块）
+│   │       ├── windowTransition.ts # 窗口分割区域平滑平移过渡
+│   │       ├── cursor.ts           # 彩虹/单色光标、空心框保护与低开销光晕
+│   │       └── typography.ts       # 全局界面字体自定义
+│   └── ui/
+│       ├── copy.ts                 # 集中式中文品牌文案、状态词典与枚举说明
+│       ├── controlPanel.ts         # 一站式 QuickPick 快捷控制面板交互流
+│       ├── controlPanelModel.ts    # 控制面板与诊断视图纯函数构造器
+│       ├── quickPickController.ts  # 支持原生返回导航的 QuickPick / InputBox 控制器
+│       ├── quickPickHelper.ts      # QuickPick 辅助封装
+│       ├── inputValidation.ts      # 空输入与数值范围校验器
+│       ├── statusBar.ts            # 底部状态栏组件绑定
+│       └── statusBarModel.ts       # 状态栏 6 态视图模型与背景令牌映射
+├── scripts/
+│   ├── lint.mjs                    # 基于 TypeScript Compiler API（AST）的零依赖静态检查
+│   ├── clean-test.mjs              # 跨平台清理 out-test/ 测试编译目录
+│   └── verify-vsix.mjs             # .vsix 产物完整性与生产压缩校验
+└── test/                           # Node.js 内置 node:test 单元测试套件（含 lint.test.ts、cssQuality.test.ts、schemaConsistency.test.ts 等 15 个测试文件）
+```
+
 ### 持续集成（CI）与精简打包说明
-- **GitHub Actions CI（`.github/workflows/ci.yml` 与 `.github/workflows/auto-merge.yml`）**：每次推送到 `main` 分支或提交 Pull Request 时，统一执行 `npm ci`、`npm run lint`、`npm run typecheck`、`npm run build:prod`、`npm test`、`npm run package` 与 `npm run verify:vsix`，确保静态检查、类型检查、生产压缩构建、单元测试与 VSIX 产物校验全流程通过。
+- **GitHub Actions CI（`.github/workflows/ci.yml` 与 `.github/workflows/auto-merge.yml`）**：每次推送到 `main` 分支或提交 Pull Request 时，执行去重后的完整门禁流水线：`npm ci` -> `npm run lint`（TS AST 静态检查）-> `npm run typecheck` -> `npm test` -> `npm run package`（通过 `vscode:prepublish` 自动触发 `npm run build:prod` 生产压缩构建）-> `npm run verify:vsix`，确保质量门禁全流程通过且无重复构建开销。
 - **VSIX 打包体积精简（`.vscodeignore`）**：内置样式已全面内聚为按 UI 域拆分的 TypeScript 模块（`src/styles/modules/`），运行时零外置 CSS 文件读取；打包时自动排除源码、测试、开发脚本、sourcemap 与预览 GIF，仅产出精简压缩后的扩展主 bundle 与卸载脚本。
 
 ### 调试扩展

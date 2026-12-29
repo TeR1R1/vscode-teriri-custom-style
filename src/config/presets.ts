@@ -19,19 +19,19 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'glassmorphism',
     configKey: 'modules.glassmorphism',
     label: '毛玻璃与背景透明',
-    description: '窗口透明容器、底色统一、四向面板圆角与基础列表行圆角',
+    description: '工作台底色统一、标签栏与输入框透明容器、分割线边框与基础列表行圆角',
   },
   {
     key: 'sidebar',
     configKey: 'modules.sidebar',
     label: '侧边栏与资源管理器',
-    description: '文件列表入场动画、展开高度平滑过渡、选中/悬停状态图标与扩展列表过渡',
+    description: '文件列表纯合成层入场与选中过渡、可选 Emoji 状态指示图标与扩展列表位偏移保护',
   },
   {
     key: 'editor',
     configKey: 'modules.editor',
     label: '编辑器区域',
-    description: '当前行号放大高亮、顶部粘性导航毛玻璃、面包屑动画、提示灯泡与关键字光效',
+    description: '当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑入场动画与关键字高亮光效',
   },
   {
     key: 'tabs',
@@ -43,7 +43,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'commandPalette',
     configKey: 'modules.commandPalette',
     label: '命令面板与浮层弹窗',
-    description: 'Quick Input 命令框、顶部命令中心、查找替换、代码补全与悬停提示框',
+    description: 'Quick Input 命令框、顶部命令中心、查找替换、代码补全、悬停提示框与内联对话浮层',
   },
   {
     key: 'statusBar',
@@ -66,8 +66,8 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
   {
     key: 'menus',
     configKey: 'modules.menus',
-    label: '右键菜单与悬停提示框',
-    description: '右键菜单、上下文下拉菜单与悬停提示框的毛玻璃与入场动效',
+    label: '右键菜单与上下文浮层',
+    description: '右键菜单、上下文下拉浮层与代码操作菜单（Quick Fix / 重构）的毛玻璃、圆角及入场动效',
   },
   {
     key: 'scrollbar',
@@ -97,13 +97,13 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'titleBar',
     configKey: 'modules.titleBar',
     label: '顶部自定义标题栏',
-    description: '自定义标题栏微透明表面、分隔边框，以及菜单按钮、布局控件与命令中心的圆角质感',
+    description: '自定义标题栏微透明表面、分隔边框，以及菜单按钮、布局控件与命令中心的圆角玻璃质感（完整保留窗口拖拽区与控制按钮热区）',
   },
   {
     key: 'windowTransition',
     configKey: 'modules.windowTransition',
     label: '窗口平滑平移过渡',
-    description: '窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画（默认关闭，开启可能增加缩放重排开销）',
+    description: '窗口分割区域、侧边栏切换与布局调整时的平滑平移过渡动画（排除终端容器，需开启总动效开关；默认关闭，开启可能增加缩放重排开销）',
   },
 ] as const;
 
