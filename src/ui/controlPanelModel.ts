@@ -148,6 +148,12 @@ export interface ImportDiffConfirmationView {
   readonly noticeSummary?: string;
 }
 
+/** 配置档案导入无有效变更时的通知级别与文案模型 */
+export interface ImportNoChangeNotice {
+  readonly level: 'info' | 'warning';
+  readonly message: string;
+}
+
 function separator(label: string): MenuQuickPickItem {
   return {
     label,
@@ -561,6 +567,22 @@ export function buildMoreAppearanceMenuItems(
 }
 
 /**
+ * 构造注入路径与状态诊断面板顶部占位文案：
+ * 明确区分浏览器 Web 宿主、已探测到目标路径与未探测到路径三种场景。
+ */
+export function buildDiagnosticsPlaceholder(
+  snapshot: InjectionStatusSnapshot,
+): string {
+  if (snapshot.unsupportedHost) {
+    return '当前为浏览器 Web 宿主，暂不支持本地样式注入；可在下方预览 CSS 或打开扩展设置';
+  }
+  if (snapshot.resolved) {
+    return '上方为只读诊断状态，下方可执行复制路径、预览 CSS 或打开扩展设置';
+  }
+  return '未探测到 workbench.html，请选择下方“打开扩展设置”手动指定路径';
+}
+
+/**
  * 构造注入路径与状态诊断子菜单项：
  * - 分组 1“目标文件与注入状态”（只读状态项，含 workbench.html 注入状态、全局开关与外部自定义 CSS 状态）；
  * - 分组 2“快捷诊断操作”（复制路径、预览 CSS、打开扩展设置）。
@@ -756,14 +778,10 @@ export function buildImportPathChoiceItems(
   ];
 }
 
-/** 构造导入配置档案前的差异确认摘要（不暴露内部配置键名） */
-export function buildImportDiffConfirmation(
+/** 构造导入配置档案校验告警摘要（跳过未知/受保护键与拦截无效取值） */
+function buildProfileNoticeSummary(
   parsed: ParsedProfileResult,
-): ImportDiffConfirmationView {
-  const changedCount = parsed.changedKeys.length;
-  const affectsInlineCustomCss = parsed.changedKeys.includes('customCss');
-  const affectsCustomCssPath = parsed.changedKeys.includes('customCssPath');
-
+): string | undefined {
   const noticeParts: string[] = [];
   if (parsed.ignoredKeys.length > 0) {
     noticeParts.push(
@@ -775,8 +793,42 @@ export function buildImportDiffConfirmation(
       `已拦截 ${parsed.invalidKeys.length} 项类型或取值无效的配置（已保留本机原值）`,
     );
   }
-  const noticeSummary =
-    noticeParts.length > 0 ? `${noticeParts.join('；')}。` : undefined;
+  return noticeParts.length > 0 ? `${noticeParts.join('；')}。` : undefined;
+}
+
+/**
+ * 构造配置档案导入无有效变更（changedCount === 0）时的通知级别与文案：
+ * - 存在非法配置被拦截时降级为 warning，明确说明未产生有效变更，避免误报“完全一致”；
+ * - 无非法配置时使用 info，并补齐句末句号；所有附加提示以自然句号衔接，避免中文括号嵌套。
+ */
+export function buildImportNoChangeNotice(
+  parsed: ParsedProfileResult,
+): ImportNoChangeNotice {
+  const noticeSummary = buildProfileNoticeSummary(parsed);
+  if (parsed.invalidKeys.length > 0) {
+    return {
+      level: 'warning',
+      message: noticeSummary
+        ? `导入的配置档案未产生有效变更，未写入本机配置。${noticeSummary}`
+        : '导入的配置档案未产生有效变更，未写入本机配置。',
+    };
+  }
+  return {
+    level: 'info',
+    message: noticeSummary
+      ? `导入的配置档案与当前本机配置完全一致，无需写入变更。${noticeSummary}`
+      : '导入的配置档案与当前本机配置完全一致，无需写入变更。',
+  };
+}
+
+/** 构造导入配置档案前的差异确认摘要（不暴露内部配置键名） */
+export function buildImportDiffConfirmation(
+  parsed: ParsedProfileResult,
+): ImportDiffConfirmationView {
+  const changedCount = parsed.changedKeys.length;
+  const affectsInlineCustomCss = parsed.changedKeys.includes('customCss');
+  const affectsCustomCssPath = parsed.changedKeys.includes('customCssPath');
+  const noticeSummary = buildProfileNoticeSummary(parsed);
 
   const detailLines: string[] = [
     `实际变更项数：${changedCount} 项（与本机一致的配置项将自动跳过写入）。`,

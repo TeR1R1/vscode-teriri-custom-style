@@ -34,9 +34,11 @@ import {
   BRIGHTNESS_PRESETS,
   buildCursorMenuItems,
   buildDiagnosticsMenuItems,
+  buildDiagnosticsPlaceholder,
   buildEnumMenuItems,
   buildExportPathChoiceItems,
   buildImportDiffConfirmation,
+  buildImportNoChangeNotice,
   buildImportPathChoiceItems,
   buildMainMenuItems,
   buildModuleMenuItems,
@@ -372,17 +374,15 @@ export async function importProfileFlow(
   const confirmation = buildImportDiffConfirmation(parsed);
 
   if (confirmation.changedCount === 0) {
-    const suffix = confirmation.noticeSummary
-      ? `（${confirmation.noticeSummary}）`
-      : '';
+    const noChangeNotice = buildImportNoChangeNotice(parsed);
+    const showNotice =
+      noChangeNotice.level === 'warning'
+        ? vscode.window.showWarningMessage
+        : vscode.window.showInformationMessage;
     void Promise.resolve(
-      vscode.window.showInformationMessage(
-        formatNotification(
-          `导入的配置档案与当前本机配置完全一致，无需写入变更${suffix}`,
-        ),
-      ),
+      showNotice(formatNotification(noChangeNotice.message)),
     ).catch(() => {
-      // 忽略信息通知自身异常
+      // 忽略通知自身异常
     });
     return 'done';
   }
@@ -457,9 +457,7 @@ export async function showDiagnosticsFlow(
 
     const picked = await showSingleQuickPick(items, {
       title: formatTitle('注入路径与状态诊断'),
-      placeHolder: snapshot.resolved
-        ? '上方为只读诊断状态，下方可执行复制路径、预览 CSS 或打开扩展设置'
-        : '未探测到 workbench.html，请选择下方“打开扩展设置”手动指定路径',
+      placeHolder: buildDiagnosticsPlaceholder(snapshot),
       showBackButton: allowBack,
       matchOnDescription: true,
       matchOnDetail: true,

@@ -303,4 +303,76 @@ describe('外部自定义 CSS 受控文件监听器（services/customCssWatcher�
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('在 retrying 重试退避期间，相同路径重复调用 update() 应保持幂等，不重置退避或重复触发错误回调', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-watch-retrying-idempotent-'));
+    const delayedDir = path.join(tmpDir, 'pending');
+    const delayedFile = path.join(delayedDir, 'custom.css');
+    const otherFile = path.join(tmpDir, 'other.css');
+    fs.writeFileSync(otherFile, '.other {}', 'utf8');
+
+    let watchAttempts = 0;
+    let errorCalls = 0;
+    let stateChanges = 0;
+    const wrappedWatch: typeof fs.watch = ((
+      ...args: Parameters<typeof fs.watch>
+    ) => {
+      watchAttempts += 1;
+      return fs.watch(...args);
+    }) as typeof fs.watch;
+
+    const watcher = new CustomCssWatcher({
+      onChange: () => {},
+      onError: () => {
+        errorCalls += 1;
+      },
+      onStateChange: () => {
+        stateChanges += 1;
+      },
+      watchFactory: wrappedWatch,
+      retryBaseDelayMs: 60,
+      retryMaxDelayMs: 240,
+      maxRetries: 4,
+    });
+
+    try {
+      // 首次挂载因父目录缺失进入 retrying（retryCount = 1）
+      watcher.update(delayedFile, true);
+      assert.equal(watcher.getState().status, 'retrying');
+      assert.equal(watcher.getState().retryCount, 1);
+      assert.equal(watchAttempts, 1);
+      assert.equal(errorCalls, 1);
+      assert.equal(stateChanges, 1);
+
+      // 模拟用户修改无关 teririStyle.* 配置触发重复 update(samePath, true)
+      watcher.update(delayedFile, true);
+      watcher.update(`  ${delayedFile}  `, true);
+      assert.equal(watcher.getState().status, 'retrying');
+      assert.equal(watcher.getState().retryCount, 1, '同路径重复 update 不应重置 retryCount');
+      assert.equal(watchAttempts, 1, '同路径重复 update 不应打断退避并立刻重连');
+      assert.equal(errorCalls, 1, '同路径重复 update 不应重复触发 onError');
+      assert.equal(stateChanges, 1, '同路径重复 update 不应额外触发 onStateChange');
+
+      // 目录就绪后，原退避定时器仍应按计划自动恢复为 watching
+      fs.mkdirSync(delayedDir);
+      fs.writeFileSync(delayedFile, '.recovered {}', 'utf8');
+      const recovered = await waitUntil(() => watcher.isWatching, 1000);
+      assert.equal(recovered, true, '保留的退避定时器应在目录就绪后正常恢复监听');
+      assert.equal(watcher.getState().status, 'watching');
+      assert.equal(watcher.getState().retryCount, 0);
+
+      // 若处于 retrying 时切换到不同路径，应正常取消旧退避并立即挂载新路径
+      const anotherMissing = path.join(tmpDir, 'still-missing', 'a.css');
+      watcher.update(anotherMissing, true);
+      assert.equal(watcher.getState().status, 'retrying');
+      assert.equal(watcher.getState().retryCount, 1);
+
+      watcher.update(otherFile, true);
+      assert.equal(watcher.getState().status, 'watching');
+      assert.equal(watcher.currentPath, path.resolve(otherFile));
+    } finally {
+      watcher.dispose();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
