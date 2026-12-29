@@ -123,7 +123,8 @@ export class CustomCssWatcher {
 
   /**
    * 同步监听目标与启停状态。
-   * 当 enabled 为 false 或 targetPath 为空时自动停止监听；路径与真实目标均未变更且已在监听时保持幂等。
+   * 当 enabled 为 false 或 targetPath 为空时自动停止监听；
+   * 路径与真实目标均未变更且正处于监听中（watching）或重试退避中（retrying）时保持幂等。
    */
   public update(targetPath: string | undefined, enabled: boolean): void {
     if (this.disposed) {
@@ -157,13 +158,15 @@ export class CustomCssWatcher {
 
     const resolvedPath = validation.resolvedPath;
     const realTargetPath = validation.realTargetPath ?? resolvedPath;
-
-    if (
-      this.watcher &&
-      this.status === 'watching' &&
+    const isSameTarget =
       this.configuredPath === trimmed &&
       this.watchedPath === resolvedPath &&
-      this.realTargetPath === realTargetPath
+      this.realTargetPath === realTargetPath;
+
+    if (
+      isSameTarget &&
+      ((this.watcher !== undefined && this.status === 'watching') ||
+        (this.retryTimer !== undefined && this.status === 'retrying'))
     ) {
       return;
     }

@@ -17,9 +17,11 @@ import {
   BLUR_PRESETS,
   buildCursorMenuItems,
   buildDiagnosticsMenuItems,
+  buildDiagnosticsPlaceholder,
   buildEnumMenuItems,
   buildExportPathChoiceItems,
   buildImportDiffConfirmation,
+  buildImportNoChangeNotice,
   buildImportPathChoiceItems,
   buildMainMenuItems,
   buildModuleMenuItems,
@@ -302,6 +304,9 @@ describe('集中式文案与模块计数契约（ui/copy & styles/generator）',
     assert.doesNotMatch(readmeRaw, /Teriri 自定义样式/);
     assert.doesNotMatch(readmeRaw, /悬停提示窗|鼠标悬停提示窗口|悬停文档浮层|悬停提示气泡|悬停浮层/);
     assert.match(readmeRaw, /路径异常/);
+    assert.match(readmeRaw, /不支持 Web 宿主/);
+    assert.match(readmeRaw, /extensionKind/);
+    assert.match(readmeRaw, /v2 多编辑器/);
     assert.match(readmeRaw, /Teriri 样式 · 未注入/);
   });
 });
@@ -550,6 +555,115 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
       const combined = `${item.label} ${item.description ?? ''} ${item.detail ?? ''}`;
       assert.doesNotMatch(combined, /\bcustomCssPath\b/);
     }
+  });
+
+  it('buildDiagnosticsPlaceholder 应明确区分 Web 宿主、已探测到路径与未探测到路径三种场景', () => {
+    const webPlaceholder = buildDiagnosticsPlaceholder({
+      resolved: false,
+      isPatched: false,
+      hasBackup: false,
+      unsupportedHost: true,
+      errorMessage: '当前运行于浏览器 Web 宿主，仅支持本地桌面版编辑器注入样式。',
+    });
+    assert.match(webPlaceholder, /Web 宿主/);
+    assert.match(webPlaceholder, /预览 CSS/);
+    assert.match(webPlaceholder, /打开扩展设置/);
+    assert.doesNotMatch(webPlaceholder, /未探测到 workbench\.html/);
+
+    const resolvedPlaceholder = buildDiagnosticsPlaceholder(resolvedSnapshot);
+    assert.match(resolvedPlaceholder, /复制路径/);
+    assert.match(resolvedPlaceholder, /预览 CSS/);
+
+    const missingPlaceholder = buildDiagnosticsPlaceholder({
+      resolved: false,
+      isPatched: false,
+      hasBackup: false,
+    });
+    assert.match(missingPlaceholder, /未探测到 workbench\.html/);
+    assert.match(missingPlaceholder, /打开扩展设置/);
+  });
+
+  it('buildImportNoChangeNotice 应按是否存在非法键区分 warning/info 级别、补齐句末句号且避免括号嵌套', () => {
+    // 1. 仅存在被拦截的非法配置（changedCount === 0）-> warning
+    const allInvalid = parseProfileJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: {
+          'visual.blur': 'not-a-number',
+          'motion.easing': 'bad-easing',
+        },
+      }),
+      DEFAULT_CONFIG,
+    );
+    assert.equal(allInvalid.changedKeys.length, 0);
+    const invalidNotice = buildImportNoChangeNotice(allInvalid);
+    assert.equal(invalidNotice.level, 'warning');
+    assert.match(
+      invalidNotice.message,
+      /^导入的配置档案未产生有效变更，未写入本机配置。已拦截 2 项/,
+    );
+    assert.ok(invalidNotice.message.endsWith('。'));
+    assert.doesNotMatch(invalidNotice.message, /完全一致/);
+    assert.doesNotMatch(invalidNotice.message, /（[^）]*（/);
+
+    // 2. 同时存在被拦截的非法配置与被跳过的未知/受保护配置 -> warning
+    const invalidAndIgnored = parseProfileJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: {
+          'visual.blur': DEFAULT_CONFIG.visual.blur,
+          'motion.easing': 'bad-easing',
+          workbenchHtmlPath: '/blocked/workbench.html',
+        },
+      }),
+      DEFAULT_CONFIG,
+    );
+    assert.equal(invalidAndIgnored.changedKeys.length, 0);
+    const mixedNotice = buildImportNoChangeNotice(invalidAndIgnored);
+    assert.equal(mixedNotice.level, 'warning');
+    assert.match(
+      mixedNotice.message,
+      /^导入的配置档案未产生有效变更，未写入本机配置。已自动跳过 1 项.*；已拦截 1 项.*。$/,
+    );
+    assert.doesNotMatch(mixedNotice.message, /（[^）]*（/);
+
+    // 3. 无非法配置但存在被跳过的未知/受保护配置 -> info
+    const onlyIgnored = parseProfileJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: {
+          'visual.blur': DEFAULT_CONFIG.visual.blur,
+          unknownKey: 123,
+        },
+      }),
+      DEFAULT_CONFIG,
+    );
+    assert.equal(onlyIgnored.changedKeys.length, 0);
+    const ignoredNotice = buildImportNoChangeNotice(onlyIgnored);
+    assert.equal(ignoredNotice.level, 'info');
+    assert.match(
+      ignoredNotice.message,
+      /^导入的配置档案与当前本机配置完全一致，无需写入变更。已自动跳过 1 项.*。$/,
+    );
+    assert.doesNotMatch(ignoredNotice.message, /（[^）]*（/);
+
+    // 4. 完全一致且无任何跳过或拦截 -> info，句末带句号
+    const identical = parseProfileJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: {
+          'visual.blur': DEFAULT_CONFIG.visual.blur,
+        },
+      }),
+      DEFAULT_CONFIG,
+    );
+    assert.equal(identical.changedKeys.length, 0);
+    const identicalNotice = buildImportNoChangeNotice(identical);
+    assert.equal(identicalNotice.level, 'info');
+    assert.equal(
+      identicalNotice.message,
+      '导入的配置档案与当前本机配置完全一致，无需写入变更。',
+    );
   });
 
   it('runSingleQuickPick、runMultiQuickPick 与 runValidatedInputBox 应正确处理返回按钮、选中、校验与资源释放', async () => {
