@@ -7,9 +7,14 @@ import {
 } from '../config/autoSync';
 import { parseConfig } from '../config/parser';
 import { getResettableConfigKeys, MODULE_METADATA } from '../config/presets';
-import { InjectorError } from '../injector/errors';
+import {
+  createUnsupportedHostError,
+  InjectorError,
+} from '../injector/errors';
 import {
   applyCssToFile,
+  deriveOwnerIdFromExtensionPath,
+  FileInjectorOptions,
   getBackupPath,
   restoreFile,
 } from '../injector/fileInjector';
@@ -26,6 +31,7 @@ import {
   formatApplySummary,
   formatErrorNotification,
   formatNotification,
+  UNSUPPORTED_WEB_HOST_MESSAGE,
 } from '../ui/copy';
 import { StatusBarController } from '../ui/statusBar';
 import { CustomCssWatcher } from './customCssWatcher';
@@ -94,10 +100,39 @@ export class StyleService implements vscode.Disposable {
     return this.pendingReload;
   }
 
+  /** 当前是否运行在不支持本地桌面注入的浏览器 Web 宿主 */
+  public isWebHost(): boolean {
+    return vscode.env.uiKind === vscode.UIKind.Web;
+  }
+
+  /** 构造当前编辑器实例对应的注入器上下文选项（归属标识与 appRoot） */
+  private getInjectorOptions(): FileInjectorOptions {
+    const envOwnerId = process.env.TERIRI_STYLE_OWNER_ID?.trim();
+    const ownerId =
+      envOwnerId ||
+      (this.context.extensionPath
+        ? deriveOwnerIdFromExtensionPath(this.context.extensionPath)
+        : undefined);
+    return {
+      ...(ownerId ? { ownerId } : {}),
+      ...(vscode.env.appRoot ? { appRoot: vscode.env.appRoot } : {}),
+    };
+  }
+
   /** 探测当前 workbench.html 路径、注入标记与备份状态 */
   public inspectInjectionStatus(
     config: TeririStyleConfig = this.readConfig(),
   ): InjectionStatusSnapshot {
+    if (this.isWebHost()) {
+      return {
+        resolved: false,
+        isPatched: false,
+        hasBackup: false,
+        unsupportedHost: true,
+        errorMessage: UNSUPPORTED_WEB_HOST_MESSAGE,
+      };
+    }
+
     try {
       const resolved = resolveWorkbenchHtmlPath({
         customPath: config.workbenchHtmlPath,
@@ -173,6 +208,12 @@ export class StyleService implements vscode.Disposable {
     operationName: string,
   ): Promise<void> {
     if (error instanceof InjectorError) {
+      if (error.code === 'UNSUPPORTED_HOST') {
+        await vscode.window.showWarningMessage(
+          formatErrorNotification(operationName, error.toUserMessage()),
+        );
+        return;
+      }
       const openSettingsBtn = BUTTON_LABELS.openSettings;
       const choice = await vscode.window.showErrorMessage(
         formatErrorNotification(operationName, error.toUserMessage()),
@@ -230,6 +271,11 @@ export class StyleService implements vscode.Disposable {
   public async applyCurrentStyle(
     options: ApplyStyleOptions = {},
   ): Promise<void> {
+    if (this.isWebHost()) {
+      this.refreshStatusBar();
+      throw createUnsupportedHostError();
+    }
+
     const {
       forceEnableSetting = false,
       reasonLabel,
@@ -254,9 +300,13 @@ export class StyleService implements vscode.Disposable {
       customPath: config.workbenchHtmlPath,
       appRoot: vscode.env.appRoot,
     });
+    const injectorOptions = this.getInjectorOptions();
 
     if (!config.enabled) {
-      const result = restoreFile(resolved.workbenchHtmlPath);
+      const result = await restoreFile(
+        resolved.workbenchHtmlPath,
+        injectorOptions,
+      );
       if (result.action === 'noop') {
         this.refreshStatusBar(config);
         this.showNonBlockingInfo(
@@ -281,7 +331,11 @@ export class StyleService implements vscode.Disposable {
       void vscode.window.showWarningMessage(formatNotification(warning));
     }
 
-    const result = applyCssToFile(resolved.workbenchHtmlPath, generated.css);
+    const result = await applyCssToFile(
+      resolved.workbenchHtmlPath,
+      generated.css,
+      injectorOptions,
+    );
     if (result.action === 'noop') {
       this.refreshStatusBar(config);
       if (!silentOnNoop) {
@@ -312,6 +366,11 @@ export class StyleService implements vscode.Disposable {
   public async disableAndRestore(
     options: { updateEnabledSetting?: boolean } = {},
   ): Promise<void> {
+    if (this.isWebHost()) {
+      this.refreshStatusBar();
+      throw createUnsupportedHostError();
+    }
+
     const { updateEnabledSetting = true } = options;
 
     if (updateEnabledSetting) {
@@ -333,7 +392,10 @@ export class StyleService implements vscode.Disposable {
       appRoot: vscode.env.appRoot,
     });
 
-    const result = restoreFile(resolved.workbenchHtmlPath);
+    const result = await restoreFile(
+      resolved.workbenchHtmlPath,
+      this.getInjectorOptions(),
+    );
     if (result.action === 'noop') {
       this.refreshStatusBar(config);
       this.showNonBlockingInfo(
@@ -402,7 +464,17 @@ export class StyleService implements vscode.Disposable {
     this.syncCustomCssWatcher(config);
     this.refreshStatusBar(config);
 
+    if (this.isWebHost()) {
+      this.debouncedRunner.cancel();
+      return;
+    }
+
     if (this.debouncedRunner.isSuppressed) {
+      return;
+    }
+
+    if (!config.autoApplyOnConfigChange) {
+      this.debouncedRunner.cancel();
       return;
     }
 
@@ -435,6 +507,10 @@ export class StyleService implements vscode.Disposable {
   private syncCustomCssWatcher(
     config: TeririStyleConfig = this.readConfig(),
   ): void {
+    if (this.isWebHost()) {
+      this.customCssWatcher.update('', false);
+      return;
+    }
     const shouldWatch =
       config.enabled &&
       config.autoApplyOnConfigChange &&
@@ -443,6 +519,9 @@ export class StyleService implements vscode.Disposable {
   }
 
   private handleCustomCssFileChange(): void {
+    if (this.isWebHost()) {
+      return;
+    }
     const config = this.readConfig();
     if (
       !config.enabled ||
@@ -458,6 +537,13 @@ export class StyleService implements vscode.Disposable {
   }
 
   private async executePendingAutoSync(): Promise<void> {
+    if (this.isWebHost()) {
+      return;
+    }
+    const latestConfig = this.readConfig();
+    if (!latestConfig.autoApplyOnConfigChange) {
+      return;
+    }
     try {
       if (this.pendingAutoAction === 'restore') {
         await this.disableAndRestore({ updateEnabledSetting: false });

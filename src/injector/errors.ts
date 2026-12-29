@@ -5,7 +5,37 @@ export type InjectorErrorCode =
   | 'READ_ONLY_FS'
   | 'TARGET_NOT_FOUND'
   | 'CUSTOM_PATH_INVALID'
+  | 'UNSUPPORTED_HOST'
+  | 'FILE_BUSY'
   | 'IO_ERROR';
+
+const TRANSIENT_LOCK_SYMBOL = Symbol('teriri.transientLock');
+
+interface TransientLockMarkedError extends NodeJS.ErrnoException {
+  [TRANSIENT_LOCK_SYMBOL]?: boolean;
+}
+
+/**
+ * 标记该文件系统错误属于 Windows rename 重试耗尽后的瞬态文件锁定（与纯目录权限不足区分）。
+ */
+export function markTransientLockError<T extends object>(error: T): T {
+  Object.defineProperty(error, TRANSIENT_LOCK_SYMBOL, {
+    value: true,
+    enumerable: false,
+    configurable: true,
+  });
+  return error;
+}
+
+/**
+ * 判断异常是否已被标记为 Windows 瞬态文件锁定错误。
+ */
+export function isTransientLockError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+  return Boolean((error as TransientLockMarkedError)[TRANSIENT_LOCK_SYMBOL]);
+}
 
 /**
  * 样式注入引擎的结构化异常，包含明确错误码与面向用户的中文排查指引。
@@ -33,6 +63,17 @@ export class InjectorError extends Error {
   public toUserMessage(): string {
     return `${this.message}\n解决建议：${this.guidance}`;
   }
+}
+
+/**
+ * 构造浏览器 Web 宿主不支持本地注入的结构化异常。
+ */
+export function createUnsupportedHostError(): InjectorError {
+  return new InjectorError(
+    'UNSUPPORTED_HOST',
+    '当前运行于浏览器 Web 宿主，不支持修改本地桌面端 workbench.html。',
+    '请在本地桌面版编辑器（含通过 Remote SSH / WSL / Dev Containers 连接的本地桌面窗口）中使用样式注入功能。',
+  );
 }
 
 /**
@@ -76,6 +117,26 @@ export function classifyFsError(
 
   const errObj = error as NodeJS.ErrnoException | undefined;
   const errno = errObj?.code;
+
+  if (errno === 'EBUSY') {
+    return new InjectorError(
+      'FILE_BUSY',
+      `目标文件正被其他进程占用（错误码：EBUSY）：${targetPath}`,
+      '请关闭可能正在读写该文件的其他编辑器窗口，或检查杀毒软件实时扫描与系统文件索引服务后稍候重试。',
+      targetPath,
+      error,
+    );
+  }
+
+  if (errno === 'EPERM' && isTransientLockError(error)) {
+    return new InjectorError(
+      'FILE_BUSY',
+      `目标文件在多次重试后仍被占用或拒绝替换（错误码：EPERM）：${targetPath}`,
+      'Windows 平台上通常由杀毒软件实时防护、系统文件索引服务短暂锁定或目录权限不足导致；请稍候重试，若持续失败请检查安全软件拦截记录或以管理员身份重启编辑器后再试。',
+      targetPath,
+      error,
+    );
+  }
 
   if (errno === 'EACCES' || errno === 'EPERM') {
     return new InjectorError(
