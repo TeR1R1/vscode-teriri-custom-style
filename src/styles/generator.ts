@@ -36,6 +36,7 @@ import {
   buildSidebarModule,
   buildStatusBarModule,
   buildTabsModule,
+  buildTitleBarModule,
   buildTypographyModule,
   buildWindowTransitionModule,
 } from './modules';
@@ -135,6 +136,11 @@ export function generateCss(
   if (config.modules.dialogs) {
     chunks.push(buildDialogsModule(config));
     enabledModules.push('dialogs');
+  }
+
+  if (config.modules.titleBar) {
+    chunks.push(buildTitleBarModule(config));
+    enabledModules.push('titleBar');
   }
 
   if (config.modules.windowTransition) {

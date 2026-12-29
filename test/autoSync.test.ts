@@ -240,7 +240,7 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
     assert.equal(enabledVm.state, 'enabled');
     assert.equal(enabledVm.text, '$(sparkle) Teriri 样式 · 已启用');
     assert.equal(getStatusBarBackgroundToken(enabledVm.state), undefined);
-    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('13/14')));
+    assert.ok(enabledVm.tooltipLines.some((line) => line.includes('14/15')));
     assert.ok(enabledVm.tooltipLines.some((line) => line.includes('已注入（workbench.esm.html）')));
     assert.ok(enabledVm.tooltipLines.some((line) => line.includes('配置自动联动：已启用')));
 

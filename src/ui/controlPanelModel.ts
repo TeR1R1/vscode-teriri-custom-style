@@ -102,7 +102,9 @@ export interface EnumMenuItem<T extends string> extends MenuQuickPickItem {
 
 export type CursorMenuAction =
   | { readonly type: 'selectStyle'; readonly style: CursorStyle }
-  | { readonly type: 'editColor' };
+  | { readonly type: 'editColor' }
+  | { readonly type: 'adjustWidth' }
+  | { readonly type: 'toggleGlow' };
 
 export interface CursorMenuItem extends MenuQuickPickItem {
   action?: CursorMenuAction;
@@ -212,10 +214,14 @@ export function buildMainMenuItems(params: {
     CURSOR_STYLE_OPTIONS,
     config.cursor.style,
   );
+  const cursorWidthText = formatNumberUnit(config.cursor.width, 'px');
+  const cursorGlowSuffix = config.cursor.glow ? ' · 光晕已启用' : '';
   const cursorDesc =
     config.cursor.style === 'solid'
-      ? `${cursorLabel} · ${config.cursor.color}`
-      : cursorLabel;
+      ? `${cursorLabel} · ${config.cursor.color} · ${cursorWidthText}${cursorGlowSuffix}`
+      : config.cursor.style === 'rainbow'
+        ? `${cursorLabel} · ${cursorWidthText}${cursorGlowSuffix}`
+        : cursorLabel;
 
   const easingLabel = getEnumOptionLabel(
     MOTION_EASING_OPTIONS,
@@ -300,9 +306,9 @@ export function buildMainMenuItems(params: {
       actionId: 'selectTabStyle',
     },
     {
-      label: '$(edit) 光标视觉风格与颜色',
+      label: '$(edit) 光标风格、颜色与宽度',
       description: cursorDesc,
-      detail: '切换彩虹流光、自定义单色或原生光标，并可直接配置单色光标颜色值',
+      detail: '切换彩虹流光、自定义单色或原生光标，并可直接配置单色颜色、宽度（1–8px）与光晕开关',
       actionId: 'selectCursorStyle',
     },
     {
@@ -365,7 +371,7 @@ export function buildPresetMenuItems(
   ];
 }
 
-/** 构造 14 个 UI 区域模块多选列表项（不暴露内部 configKey） */
+/** 构造 15 个 UI 区域模块多选列表项（不暴露内部 configKey） */
 export function buildModuleMenuItems(
   config: TeririStyleConfig,
 ): ModuleMenuItem[] {
@@ -490,13 +496,14 @@ export function buildEnumMenuItems<T extends string>(
 }
 
 /**
- * 构造光标视觉风格与单色颜色联动子菜单项：
+ * 构造光标视觉风格、单色颜色、宽度与光晕联动子菜单项：
  * - 分组 1：光标视觉风格（含完整中文 detail 与 $(check) / $(circle-outline) 对齐）；
- * - 分组 2：单色光标颜色设置（显示当前色值）。
+ * - 分组 2：光标颜色、宽度与光晕微调（显示当前色值、像素宽度与光晕启用状态）。
  */
 export function buildCursorMenuItems(
   config: TeririStyleConfig,
 ): CursorMenuItem[] {
+  const isCustomStyle = config.cursor.style !== 'default';
   return [
     separator('光标视觉风格'),
     ...CURSOR_STYLE_OPTIONS.map((opt) => {
@@ -510,7 +517,7 @@ export function buildCursorMenuItems(
         action: { type: 'selectStyle' as const, style: opt.value },
       };
     }),
-    separator('单色光标颜色'),
+    separator('光标颜色、宽度与光晕'),
     {
       label: '$(symbol-color) 设置单色光标颜色',
       description: `当前：${config.cursor.color}`,
@@ -519,6 +526,24 @@ export function buildCursorMenuItems(
           ? '修改自定义单色光标的 CSS 颜色值（支持十六进制、RGB/HSL 或标准命名色）'
           : '配置自定义单色光标颜色值（将在切换为自定义单色风格 solid 时生效）',
       action: { type: 'editColor' },
+    },
+    {
+      label: '$(horizontal-rule) 调节光标宽度',
+      description: `当前：${formatNumberUnit(config.cursor.width, 'px')}`,
+      detail: isCustomStyle
+        ? '调整线形光标像素宽度（范围 1–8px，不影响空心框与块状光标原生几何尺寸）'
+        : '调整线形光标像素宽度（范围 1–8px，将在非原生光标风格下生效）',
+      action: { type: 'adjustWidth' },
+    },
+    {
+      label: config.cursor.glow
+        ? '$(sparkle) 关闭光标光晕效果'
+        : '$(sparkle) 启用光标光晕效果',
+      description: `当前${formatToggleStatus(config.cursor.glow)}`,
+      detail: isCustomStyle
+        ? '一键开启或关闭光标柔和外发光光晕（高对比度主题下自动隐藏以保障可读性）'
+        : '一键开启或关闭光标柔和外发光光晕（将在非原生光标风格下生效）',
+      action: { type: 'toggleGlow' },
     },
   ];
 }
@@ -898,6 +923,15 @@ export const SATURATE_PRESETS: readonly NumberPresetOption[] = [
   { label: '140%（炫彩鲜明）', value: 140 },
   { label: '150%（极致毛玻璃）', value: 150 },
   { label: '180%（高饱和浓彩）', value: 180 },
+] as const;
+
+export const CURSOR_WIDTH_PRESETS: readonly NumberPresetOption[] = [
+  { label: '1px（极细线形）', value: 1 },
+  { label: '2px（均衡默认）', value: 2 },
+  { label: '3px（清晰加粗 · 极致毛玻璃）', value: 3 },
+  { label: '4px（醒目高亮 · 炫彩经典）', value: 4 },
+  { label: '6px（宽幅光标）', value: 6 },
+  { label: '8px（最大宽度）', value: 8 },
 ] as const;
 
 export type { MotionEasing, TabAnimationStyle, ThemeMode };

@@ -46,6 +46,8 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
       '.overflowingContentWidgets .editor-widget.suggest-widget',
       '.overflowingContentWidgets .monaco-hover:not(.hidden)',
       '.overflowingOverlayWidgets .suggest-details',
+      '.monaco-editor .inline-chat-widget',
+      '.monaco-editor .zone-widget .inline-chat:not(:has(.inline-chat-widget))',
     );
   }
 
@@ -74,7 +76,8 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
   if (modules.menus) {
     selectors.push(
       '.monaco-menu-container',
-      '.context-view.monaco-component:not(:has(.monaco-menu-container, .monaco-hover))',
+      '.context-view.monaco-component:not(:has(.monaco-menu-container, .monaco-hover, .action-widget))',
+      '.action-widget',
     );
   }
 
@@ -103,6 +106,14 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
       '.monaco-dialog-box',
       '.monaco-dialog-box .dialog-buttons-row .monaco-button',
       '.peekview-widget',
+    );
+  }
+
+  if (modules.titleBar) {
+    selectors.push(
+      '.part.titlebar .menubar-menu-button',
+      '.part.titlebar .layout-controls-container .action-label',
+      '.part.titlebar .command-center .action-item.command-center-center',
     );
   }
 

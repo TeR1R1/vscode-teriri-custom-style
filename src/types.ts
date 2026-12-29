@@ -28,6 +28,7 @@ export interface ModuleToggleConfig {
   panel: boolean;
   auxiliaryBar: boolean;
   dialogs: boolean;
+  titleBar: boolean;
   windowTransition: boolean;
 }
 
@@ -169,7 +170,7 @@ export interface GenerateCssOptions {
   detectedColorTheme?: 'dark' | 'light';
 }
 
-/** 附加样式分段类型（不计入 14 个可开关 UI 区域模块） */
+/** 附加样式分段类型（不计入 15 个可开关 UI 区域模块） */
 export type ExtraStyleSection =
   | 'cursor'
   | 'typography'
@@ -180,7 +181,7 @@ export type ExtraStyleSection =
 export interface GeneratedCssResult {
   /** 最终生成的完整 CSS 文本 */
   css: string;
-  /** 已启用的 UI 区域模块名称列表（严格仅包含 14 个可开关 UI 区域模块） */
+  /** 已启用的 UI 区域模块名称列表（严格仅包含 15 个可开关 UI 区域模块） */
   enabledModules: Array<keyof ModuleToggleConfig>;
   /** 已启用的附加样式分段列表（光标、排版、外部/内联自定义 CSS） */
   extraSections: ExtraStyleSection[];

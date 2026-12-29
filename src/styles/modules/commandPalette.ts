@@ -71,6 +71,15 @@ export function buildCommandPaletteModule(config: TeririStyleConfig): string {
     '.monaco-hover:not(.hidden):not(.monaco-workbench-hover) .monaco-hover-content {',
     '  padding: var(--teriri-overlay-padding);',
     '}',
+    '/* 内联对话浮层采用单层柔和毛玻璃，避免 .inline-chat 与内部 .inline-chat-widget 双层叠加 */',
+    '.monaco-editor .inline-chat-widget,',
+    '.monaco-editor .zone-widget .inline-chat:not(:has(.inline-chat-widget)) {',
+    '  background-color: var(--teriri-surface-bg) !important;',
+    '  backdrop-filter: var(--teriri-backdrop-subtle);',
+    '  border-radius: var(--teriri-overlay-radius);',
+    '  border: var(--teriri-overlay-border);',
+    '  box-shadow: var(--teriri-overlay-shadow-subtle);',
+    '}',
   ];
 
   if (config.motion.enabled) {
@@ -91,7 +100,9 @@ export function buildCommandPaletteModule(config: TeririStyleConfig): string {
       '  animation: teririFadeBigIn var(--teriri-duration-quick) var(--teriri-easing);',
       '}',
       '.overflowingContentWidgets .monaco-hover:not(.hidden),',
-      '.overflowingOverlayWidgets .suggest-details {',
+      '.overflowingOverlayWidgets .suggest-details,',
+      '.monaco-editor .inline-chat-widget,',
+      '.monaco-editor .zone-widget .inline-chat:not(:has(.inline-chat-widget)) {',
       '  animation: teririFadeBigIn var(--teriri-duration-quick) var(--teriri-easing);',
       '}',
       '@keyframes teririFadeOut {',

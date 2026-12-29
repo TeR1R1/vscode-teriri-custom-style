@@ -29,6 +29,7 @@ import {
   buildMotionMenuItems,
   buildNumberMenuItems,
   buildPresetMenuItems,
+  CURSOR_WIDTH_PRESETS,
 } from '../src/ui/controlPanelModel';
 import {
   BRAND_PREFIX,
@@ -194,7 +195,7 @@ function createFakeInputBox(): {
 }
 
 describe('集中式文案与模块计数契约（ui/copy & styles/generator）', () => {
-  it('generateCss 在全开 14 模块并同时启用光标、排版与内外自定义 CSS 时，enabledModules 严格不超过 14 且不混入附加分段', () => {
+  it('generateCss 在全开 15 模块并同时启用光标、排版与内外自定义 CSS 时，enabledModules 严格不超过 15 且不混入附加分段', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-contract-'));
     const externalCss = path.join(tmpDir, 'ext.css');
     fs.writeFileSync(externalCss, '.ext-rule { opacity: 0.95; }', 'utf8');
@@ -212,7 +213,7 @@ describe('集中式文案与模块计数契约（ui/copy & styles/generator）',
       const generated = generateCss(fullConfig);
       const validModuleKeys = new Set(MODULE_METADATA.map((item) => item.key));
 
-      assert.equal(generated.enabledModules.length, 14);
+      assert.equal(generated.enabledModules.length, 15);
       for (const mod of generated.enabledModules) {
         assert.ok(
           validModuleKeys.has(mod),
@@ -229,7 +230,7 @@ describe('集中式文案与模块计数契约（ui/copy & styles/generator）',
       const preview = buildPreviewCssDocument(fullConfig, {
         detectedColorTheme: 'dark',
       });
-      assert.match(preview.content, /已启用模块（14\/14）：/);
+      assert.match(preview.content, /已启用模块（15\/15）：/);
       assert.match(
         preview.content,
         /附加样式分段（4）：光标样式、字体与排版、外部自定义 CSS 文件、内联自定义 CSS 片段/,
@@ -243,7 +244,7 @@ describe('集中式文案与模块计数契约（ui/copy & styles/generator）',
       });
       assert.equal(
         summary,
-        'Teriri 样式：已更新样式模块配置，已成功更新样式注入（已启用 14/14 个模块）。',
+        'Teriri 样式：已更新样式模块配置，已成功更新样式注入（已启用 15/15 个模块）。',
       );
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -270,7 +271,7 @@ describe('集中式文案与模块计数契约（ui/copy & styles/generator）',
     );
     assert.equal(formatToggleStatus(true), '已启用');
     assert.equal(formatToggleStatus(false), '已禁用');
-    assert.equal(formatModuleCount(13, 14), '13/14');
+    assert.equal(formatModuleCount(14, 15), '14/15');
     assert.equal(formatNumberUnit(12, 'px'), '12px');
     assert.equal(formatNumberUnit(0.5, 'x'), '0.5x');
     assert.equal(formatNumberUnit(120, '%'), '120%');
@@ -279,7 +280,7 @@ describe('集中式文案与模块计数契约（ui/copy & styles/generator）',
   });
 
   it('内置预设详情、package.json 与 README 应消除事实漂移且统一悬停组件术语', () => {
-    // 1. 核对 5 套预设的 detail 均准确标注启用模块数（如 13/14、8/14、11/14、14/14）
+    // 1. 核对 5 套预设的 detail 均准确标注启用模块数（如 14/15、9/15、12/15、15/15）
     for (const preset of STYLE_PRESETS) {
       const applied = applyPresetToConfig(DEFAULT_CONFIG, preset);
       const countText = formatModuleCount(
@@ -363,9 +364,10 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
       assert.match(item.label, /^\$\((?:check|sparkle)\) /);
     }
 
-    // 2. 模块多选列表（不暴露 modules.xxx）
+    // 2. 模块多选列表（不暴露 modules.xxx，覆盖全部 15 个模块）
     const moduleItems = buildModuleMenuItems(DEFAULT_CONFIG);
-    assert.equal(moduleItems.length, 14);
+    assert.equal(moduleItems.length, 15);
+    assert.ok(moduleItems.some((item) => item.mod.key === 'titleBar'));
     for (const item of moduleItems) {
       assert.ok(item.description === '已启用' || item.description === '已禁用');
       assert.doesNotMatch(item.description ?? '', /modules\./);
@@ -411,7 +413,7 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
       }
     }
 
-    // 6. 光标子菜单（包含风格选择与单色光标颜色设置）
+    // 6. 光标子菜单（包含风格选择、单色光标颜色、宽度 1–8px 与光晕开关四类入口）
     const cursorItems = buildCursorMenuItems(DEFAULT_CONFIG);
     assert.equal(
       cursorItems.filter((i) => i.kind === QUICK_PICK_SEPARATOR_KIND).length,
@@ -420,6 +422,43 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
     const editColorItem = cursorItems.find((i) => i.action?.type === 'editColor');
     assert.ok(editColorItem);
     assert.match(editColorItem.description ?? '', /#00e5ff/);
+
+    const adjustWidthItem = cursorItems.find((i) => i.action?.type === 'adjustWidth');
+    assert.ok(adjustWidthItem);
+    assert.match(adjustWidthItem.description ?? '', /2px/);
+
+    const toggleGlowItem = cursorItems.find((i) => i.action?.type === 'toggleGlow');
+    assert.ok(toggleGlowItem);
+    assert.match(toggleGlowItem.label, /启用光标光晕效果/);
+    assert.match(toggleGlowItem.description ?? '', /已禁用/);
+
+    // 光晕开启且宽度变更时，光标子菜单与主菜单摘要同步更新
+    const glowCursorConfig = parseConfig(
+      createMapConfigReader({
+        'cursor.style': 'rainbow',
+        'cursor.width': 4,
+        'cursor.glow': true,
+      }),
+    );
+    const glowCursorItems = buildCursorMenuItems(glowCursorConfig);
+    const glowWidthItem = glowCursorItems.find((i) => i.action?.type === 'adjustWidth');
+    const glowToggleItem = glowCursorItems.find((i) => i.action?.type === 'toggleGlow');
+    assert.match(glowWidthItem?.description ?? '', /4px/);
+    assert.match(glowToggleItem?.label ?? '', /关闭光标光晕效果/);
+    assert.match(glowToggleItem?.description ?? '', /已启用/);
+
+    const glowMainItems = buildMainMenuItems({
+      config: glowCursorConfig,
+      snapshot: resolvedSnapshot,
+      pendingReload: false,
+    });
+    const mainCursorItem = glowMainItems.find((i) => i.actionId === 'selectCursorStyle');
+    assert.match(mainCursorItem?.description ?? '', /4px/);
+    assert.match(mainCursorItem?.description ?? '', /光晕已启用/);
+
+    assert.ok(CURSOR_WIDTH_PRESETS.length >= 4);
+    assert.equal(CURSOR_WIDTH_PRESETS[0].value, 1);
+    assert.equal(CURSOR_WIDTH_PRESETS[CURSOR_WIDTH_PRESETS.length - 1].value, 8);
 
     // 7. 更多视觉与动效参数子菜单（覆盖亮度、饱和度、缓动曲线与 Emoji 开关）
     const moreItems = buildMoreAppearanceMenuItems(DEFAULT_CONFIG);
@@ -446,7 +485,7 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
     assert.doesNotMatch(backupItem.description ?? '', /全局开关|模块/);
     const globalItem = diagItems.find((i) => i.label.includes('全局开关'));
     assert.ok(globalItem?.readOnly === true);
-    assert.match(globalItem.description ?? '', /13\/14/);
+    assert.match(globalItem.description ?? '', /14\/15/);
     const copyPathItem = diagItems.find((i) => i.actionId === 'copyPath');
     assert.ok(copyPathItem && copyPathItem.readOnly !== true);
 

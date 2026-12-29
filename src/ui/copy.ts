@@ -72,7 +72,7 @@ export const EXTRA_SECTION_LABELS: Readonly<Record<ExtraStyleSection, string>> =
   customCssInline: '内联自定义 CSS 片段',
 };
 
-/** 14 个 UI 区域模块的中文名称查找表 */
+/** 15 个 UI 区域模块的中文名称查找表 */
 export const MODULE_LABEL_MAP: Readonly<Record<keyof ModuleToggleConfig, string>> =
   MODULE_METADATA.reduce(
     (acc, item) => {
@@ -206,7 +206,7 @@ export function formatToggleStatus(enabled: boolean): string {
   return enabled ? STATUS_LABELS.enabled : STATUS_LABELS.disabled;
 }
 
-/** 统一模块计数分数排版（无空格，如 "13/14"） */
+/** 统一模块计数分数排版（无空格，如 "14/15"） */
 export function formatModuleCount(
   enabled: number,
   total: number = MODULE_METADATA.length,
@@ -219,7 +219,7 @@ export function formatNumberUnit(value: number, unit: string): string {
   return unit ? `${value}${unit}` : `${value}`;
 }
 
-/** 统一格式化样式应用/更新完成摘要通知（严格采用 14 个 UI 区域模块口径） */
+/** 统一格式化样式应用/更新完成摘要通知（严格采用 15 个 UI 区域模块口径） */
 export function formatApplySummary(params: {
   action: 'injected' | 'updated';
   enabledModuleCount: number;
