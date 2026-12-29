@@ -398,4 +398,36 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     const brokenKf = extractKeyframesBlocks('@keyframes badAnim { from { width: 10px; } to { width: 20px; } }');
     assert.throws(() => assertKeyframesCompositorSafe(brokenKf, '非合成层关键帧'));
   });
+
+  it('默认配置应满足浮层包含块安全、零失效类名与命令面板高度约束质量门禁', () => {
+    const { css } = generateCss(DEFAULT_CONFIG);
+
+    // 不得残留失效的 .composite-viewlet 选择器
+    assert.doesNotMatch(css, /\.composite-viewlet\b/);
+
+    // Peek 视图容器不得包含 overflow: hidden，且 .body 自身不得直接声明 backdrop-filter 或建立包含块属性
+    const peekMatch = css.match(/\.peekview-widget \{\n([\s\S]*?)\n\}/);
+    assert.ok(peekMatch, '应包含 .peekview-widget 静态规则');
+    assert.doesNotMatch(peekMatch[1], /overflow:\s*hidden/);
+
+    const peekBodyMatch = css.match(/\.peekview-widget \.body \{\n([\s\S]*?)\n\}/);
+    assert.ok(peekBodyMatch, '应包含 .peekview-widget .body 静态规则');
+    assert.doesNotMatch(peekBodyMatch[1], /backdrop-filter/);
+    assert.doesNotMatch(peekBodyMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+
+    // 右键菜单主容器自身不得直接声明 backdrop-filter 或建立包含块属性
+    const menuMatch = css.match(/\.monaco-menu-container \{\n([\s\S]*?)\n\}/);
+    assert.ok(menuMatch, '应包含 .monaco-menu-container 静态规则');
+    assert.doesNotMatch(menuMatch[1], /backdrop-filter/);
+    assert.doesNotMatch(menuMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+
+    // 弹窗通知应具备内部列表透明重置且无广谱 div 透明选择器
+    assert.match(css, /\.notifications-toasts \.notification-toast \.notifications-list-container/);
+    assert.doesNotMatch(css, /\.notifications-toasts \.notification-toast div \{/);
+
+    // 命令面板应具备 max-height 视口高度约束
+    const quickInputMatch = css.match(/div\.quick-input-widget \{\n([\s\S]*?)\n\}/);
+    assert.ok(quickInputMatch, '应包含 div.quick-input-widget 静态规则');
+    assert.match(quickInputMatch[1], /max-height:\s*calc\(/);
+  });
 });

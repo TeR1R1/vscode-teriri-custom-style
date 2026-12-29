@@ -47,6 +47,8 @@ export function buildCssVariables(
   const darkSurface = `color-mix(in srgb, var(--vscode-editorWidget-background, #282c34) ${darkSurfacePercent}%, transparent)`;
   const darkChromeBg = `color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background, #1e1e1e)) ${darkChromePercent}%, transparent)`;
   const darkStatusBarBg = `color-mix(in srgb, var(--vscode-statusBar-background, var(--vscode-sideBar-background, #1e1e1e)) ${darkChromePercent}%, transparent)`;
+  const darkStatusBarDebuggingBg = `color-mix(in srgb, var(--vscode-statusBar-debuggingBackground, #cc6633) ${darkChromePercent}%, transparent)`;
+  const darkStatusBarNoFolderBg = `color-mix(in srgb, var(--vscode-statusBar-noFolderBackground, #68217a) ${darkChromePercent}%, transparent)`;
   const darkActivityBarBg = `color-mix(in srgb, var(--vscode-activityBar-background, var(--vscode-sideBar-background, #1e1e1e)) ${darkChromePercent}%, transparent)`;
   const darkPanelBg = `color-mix(in srgb, var(--vscode-panel-background, var(--vscode-editor-background, #1e1e1e)) ${darkChromePercent}%, transparent)`;
   const darkStickyBg =
@@ -72,6 +74,8 @@ export function buildCssVariables(
   const lightSurface = `color-mix(in srgb, var(--vscode-editorWidget-background, #f8fafc) ${lightSurfacePercent}%, transparent)`;
   const lightChromeBg = `color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background, #f3f4f6)) ${lightChromePercent}%, transparent)`;
   const lightStatusBarBg = `color-mix(in srgb, var(--vscode-statusBar-background, var(--vscode-sideBar-background, #f3f4f6)) ${lightChromePercent}%, transparent)`;
+  const lightStatusBarDebuggingBg = `color-mix(in srgb, var(--vscode-statusBar-debuggingBackground, #cc6633) ${lightChromePercent}%, transparent)`;
+  const lightStatusBarNoFolderBg = `color-mix(in srgb, var(--vscode-statusBar-noFolderBackground, #68217a) ${lightChromePercent}%, transparent)`;
   const lightActivityBarBg = `color-mix(in srgb, var(--vscode-activityBar-background, var(--vscode-sideBar-background, #f3f4f6)) ${lightChromePercent}%, transparent)`;
   const lightPanelBg = `color-mix(in srgb, var(--vscode-panel-background, var(--vscode-editor-background, #f3f4f6)) ${lightChromePercent}%, transparent)`;
   const lightStickyBg =
@@ -88,6 +92,10 @@ export function buildCssVariables(
   const hcBlackSurface = 'var(--vscode-editorWidget-background, #000000)';
   const hcBlackChromeBg = 'var(--vscode-sideBar-background, #000000)';
   const hcBlackStatusBarBg = 'var(--vscode-statusBar-background, #000000)';
+  const hcBlackStatusBarDebuggingBg =
+    'var(--vscode-statusBar-debuggingBackground, var(--vscode-statusBar-background, #000000))';
+  const hcBlackStatusBarNoFolderBg =
+    'var(--vscode-statusBar-noFolderBackground, var(--vscode-statusBar-background, #000000))';
   const hcBlackActivityBarBg = 'var(--vscode-activityBar-background, #000000)';
   const hcBlackPanelBg = 'var(--vscode-panel-background, #000000)';
   const hcBlackStickyBg = 'var(--vscode-editorStickyScroll-background, #000000)';
@@ -97,6 +105,10 @@ export function buildCssVariables(
   const hcLightSurface = 'var(--vscode-editorWidget-background, #ffffff)';
   const hcLightChromeBg = 'var(--vscode-sideBar-background, #ffffff)';
   const hcLightStatusBarBg = 'var(--vscode-statusBar-background, #ffffff)';
+  const hcLightStatusBarDebuggingBg =
+    'var(--vscode-statusBar-debuggingBackground, var(--vscode-statusBar-background, #ffffff))';
+  const hcLightStatusBarNoFolderBg =
+    'var(--vscode-statusBar-noFolderBackground, var(--vscode-statusBar-background, #ffffff))';
   const hcLightActivityBarBg = 'var(--vscode-activityBar-background, #ffffff)';
   const hcLightPanelBg = 'var(--vscode-panel-background, #ffffff)';
   const hcLightStickyBg = 'var(--vscode-editorStickyScroll-background, #ffffff)';
@@ -151,6 +163,8 @@ export function buildCssVariables(
     `  --teriri-surface-bg: ${useLightDefault ? lightSurface : darkSurface};`,
     `  --teriri-chrome-bg: ${useLightDefault ? lightChromeBg : darkChromeBg};`,
     `  --teriri-statusbar-bg: ${useLightDefault ? lightStatusBarBg : darkStatusBarBg};`,
+    `  --teriri-statusbar-debugging-bg: ${useLightDefault ? lightStatusBarDebuggingBg : darkStatusBarDebuggingBg};`,
+    `  --teriri-statusbar-nofolder-bg: ${useLightDefault ? lightStatusBarNoFolderBg : darkStatusBarNoFolderBg};`,
     `  --teriri-activitybar-bg: ${useLightDefault ? lightActivityBarBg : darkActivityBarBg};`,
     `  --teriri-panel-bg: ${useLightDefault ? lightPanelBg : darkPanelBg};`,
     `  --teriri-sticky-bg: ${useLightDefault ? lightStickyBg : darkStickyBg};`,
@@ -177,6 +191,8 @@ export function buildCssVariables(
       `  --teriri-surface-bg: ${lightSurface};`,
       `  --teriri-chrome-bg: ${lightChromeBg};`,
       `  --teriri-statusbar-bg: ${lightStatusBarBg};`,
+      `  --teriri-statusbar-debugging-bg: ${lightStatusBarDebuggingBg};`,
+      `  --teriri-statusbar-nofolder-bg: ${lightStatusBarNoFolderBg};`,
       `  --teriri-activitybar-bg: ${lightActivityBarBg};`,
       `  --teriri-panel-bg: ${lightPanelBg};`,
       `  --teriri-sticky-bg: ${lightStickyBg};`,
@@ -192,6 +208,8 @@ export function buildCssVariables(
       `  --teriri-surface-bg: ${darkSurface};`,
       `  --teriri-chrome-bg: ${darkChromeBg};`,
       `  --teriri-statusbar-bg: ${darkStatusBarBg};`,
+      `  --teriri-statusbar-debugging-bg: ${darkStatusBarDebuggingBg};`,
+      `  --teriri-statusbar-nofolder-bg: ${darkStatusBarNoFolderBg};`,
       `  --teriri-activitybar-bg: ${darkActivityBarBg};`,
       `  --teriri-panel-bg: ${darkPanelBg};`,
       `  --teriri-sticky-bg: ${darkStickyBg};`,
@@ -218,6 +236,8 @@ export function buildCssVariables(
     `  --teriri-surface-bg: ${hcBlackSurface};`,
     `  --teriri-chrome-bg: ${hcBlackChromeBg};`,
     `  --teriri-statusbar-bg: ${hcBlackStatusBarBg};`,
+    `  --teriri-statusbar-debugging-bg: ${hcBlackStatusBarDebuggingBg};`,
+    `  --teriri-statusbar-nofolder-bg: ${hcBlackStatusBarNoFolderBg};`,
     `  --teriri-activitybar-bg: ${hcBlackActivityBarBg};`,
     `  --teriri-panel-bg: ${hcBlackPanelBg};`,
     `  --teriri-sticky-bg: ${hcBlackStickyBg};`,
@@ -241,6 +261,8 @@ export function buildCssVariables(
     `  --teriri-surface-bg: ${hcLightSurface};`,
     `  --teriri-chrome-bg: ${hcLightChromeBg};`,
     `  --teriri-statusbar-bg: ${hcLightStatusBarBg};`,
+    `  --teriri-statusbar-debugging-bg: ${hcLightStatusBarDebuggingBg};`,
+    `  --teriri-statusbar-nofolder-bg: ${hcLightStatusBarNoFolderBg};`,
     `  --teriri-activitybar-bg: ${hcLightActivityBarBg};`,
     `  --teriri-panel-bg: ${hcLightPanelBg};`,
     `  --teriri-sticky-bg: ${hcLightStickyBg};`,

@@ -60,6 +60,7 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
     selectors.push(
       '.part.activitybar .action-item .action-label',
       '.part.sidebar > .header-or-footer > .composite-bar-container .action-item .action-label',
+      '.part.sidebar > .header-or-footer > .global-activity .action-item .action-label',
     );
   }
 
@@ -84,14 +85,15 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
   if (modules.panel) {
     selectors.push(
       '.part.panel .composite.title .action-item .action-label',
-      '.part.panel > .content > .composite-viewlet',
+      '.part.panel > .content > .composite.panel',
+      '.part.panel > .content > .composite.viewlet',
     );
   }
 
   if (modules.auxiliaryBar) {
     selectors.push(
       '.part.auxiliarybar .composite.title .action-item .action-label',
-      '.part.auxiliarybar > .content > .composite-viewlet',
+      '.part.auxiliarybar > .content > .composite.viewlet',
     );
   }
 

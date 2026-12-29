@@ -698,14 +698,14 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(css, /--teriri-statusbar-bg:\s*color-mix\(in srgb, var\(--vscode-statusBar-background,/);
     assert.match(css, /--teriri-activitybar-bg:\s*color-mix\(in srgb, var\(--vscode-activityBar-background,/);
 
-    // Elevated 档（命令面板、查找框、通知中心、右键主菜单）
+    // Elevated 档（命令面板、查找框、通知中心、右键主菜单伪元素背景层）
     assert.match(css, /div\.quick-input-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
     assert.match(css, /div\.monaco-editor \.find-widget \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
     assert.match(
       css,
       /\.notifications-center\.visible,\n\.notifications-toasts \.notification-toast \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/,
     );
-    assert.match(css, /\.monaco-menu-container \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
+    assert.match(css, /\.monaco-menu-container::before \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
 
     // Subtle 档（粘性滚动栏、补全框、悬停框、非菜单上下文视图、子菜单）
     assert.match(
@@ -726,14 +726,18 @@ describe('样式生成器（styles/generator）', () => {
       /\.action-item \.monaco-submenu \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
     );
 
-    // 消除分数圆角 calc(var(--teriri-radius) * 0.67) 并补齐四向面板圆角
+    // 消除分数圆角 calc(var(--teriri-radius) * 0.67) 并仅在面板外缘施加头部圆角
     assert.doesNotMatch(css, /calc\(var\(--teriri-radius\) \* 0\.67\)/);
-    for (const side of ['bottom', 'top', 'left', 'right']) {
+    for (const side of ['bottom', 'left', 'right']) {
       assert.match(
         css,
         new RegExp(`\\.part\\.panel\\.basepanel\\.${side}\\.pane-composite-part \\.composite\\.title\\.has-composite-bar \\{`),
       );
     }
+    assert.doesNotMatch(
+      css,
+      /\.part\.panel\.basepanel\.top\.pane-composite-part \.composite\.title\.has-composite-bar \{/,
+    );
 
     // 高对比度主题下两档语义化毛玻璃置 none 且常驻栏背景无 color-mix
     for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
@@ -816,15 +820,21 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.match(css, /footer\.part\.statusbar \.statusbar-item > span\.statusbar-item-label/);
 
-    // 活动栏覆盖左/右/顶/底全部布局位置、半透明背景与对称分隔边框
+    // 活动栏覆盖左/右/顶/底全部布局位置（含顶底同级 .global-activity）、半透明背景与对称分隔边框
     assert.match(
       css,
-      /\.part\.activitybar,\n\.part\.sidebar > \.header-or-footer > \.composite-bar-container \{[^}]*background-color:\s*var\(--teriri-activitybar-bg, var\(--teriri-chrome-bg\)\) !important;/,
+      /\.part\.activitybar,\n\.part\.sidebar > \.header-or-footer > \.composite-bar-container,\n\.part\.sidebar > \.header-or-footer > \.global-activity \{[^}]*background-color:\s*var\(--teriri-activitybar-bg, var\(--teriri-chrome-bg\)\) !important;/,
     );
     assert.match(css, /\.part\.activitybar\.left \{[^}]*border-right:/);
     assert.match(css, /\.part\.activitybar\.right \{[^}]*border-left:/);
-    assert.match(css, /\.part\.activitybar\.top,\n\.part\.sidebar > \.header\.header-or-footer > \.composite-bar-container \{[^}]*border-bottom:/);
-    assert.match(css, /\.part\.activitybar\.bottom,\n\.part\.sidebar > \.footer\.header-or-footer > \.composite-bar-container \{[^}]*border-top:/);
+    assert.match(
+      css,
+      /\.part\.activitybar\.top,\n\.part\.sidebar > \.header\.header-or-footer > \.composite-bar-container,\n\.part\.sidebar > \.header\.header-or-footer > \.global-activity \{[^}]*border-bottom:/,
+    );
+    assert.match(
+      css,
+      /\.part\.activitybar\.bottom,\n\.part\.sidebar > \.footer\.header-or-footer > \.composite-bar-container,\n\.part\.sidebar > \.footer\.header-or-footer > \.global-activity \{[^}]*border-top:/,
+    );
 
     // 光标宽度仅限定于线形光标容器，不匹配通用 div.cursor.monaco-mouse-cursor-text，且彩虹动画隔离在 ::before
     assert.match(
@@ -1114,5 +1124,245 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(defaultReduced[0], /div\.cursor::before/);
     assert.doesNotMatch(defaultReduced[0], /will-change:\s*auto !important/);
     assert.doesNotMatch(defaultReduced[0], /\.split-view-container > \.split-view-view/);
+  });
+
+  it('新版 VS Code DOM 选择器对齐：消除失效 .composite-viewlet、修正面板接缝圆角并全覆盖顶底活动栏 .global-activity', () => {
+    for (const mode of ['dark', 'light', 'auto'] as const) {
+      const { css } = generateCss(
+        parseConfig(createMapConfigReader({ 'theme.mode': mode })),
+      );
+
+      // 彻底清除不存在的 .composite-viewlet，成对命中 .composite.panel 与 .composite.viewlet
+      assert.doesNotMatch(css, /\.composite-viewlet\b/);
+      assert.match(
+        css,
+        /\.part\.panel > \.content > \.composite\.panel,\n\.part\.panel > \.content > \.composite\.viewlet \{\n  animation: teririFadeIn/,
+      );
+      assert.match(
+        css,
+        /\.part\.auxiliarybar > \.content > \.composite\.viewlet \{\n  animation: teririFadeIn/,
+      );
+
+      // 减弱动态效果白名单同步包含 .composite.panel、.composite.viewlet 与 .global-activity
+      const reducedBlock = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/);
+      assert.ok(reducedBlock, `theme.mode=${mode} 应输出 prefers-reduced-motion 规则`);
+      assert.doesNotMatch(reducedBlock[0], /\.composite-viewlet\b/);
+      assert.match(reducedBlock[0], /\.part\.panel > \.content > \.composite\.panel/);
+      assert.match(reducedBlock[0], /\.part\.panel > \.content > \.composite\.viewlet/);
+      assert.match(reducedBlock[0], /\.part\.auxiliarybar > \.content > \.composite\.viewlet/);
+      assert.match(
+        reducedBlock[0],
+        /\.part\.sidebar > \.header-or-footer > \.global-activity \.action-item \.action-label/,
+      );
+
+      // 四向面板标题栏圆角仅作用于外缘，不在 top/left/right 内侧接缝施加底边圆角
+      const bottomPanelTitle = css.match(
+        /\.part\.panel\.basepanel\.bottom\.pane-composite-part \.composite\.title\.has-composite-bar \{\n([\s\S]*?)\n\}/,
+      );
+      assert.ok(bottomPanelTitle);
+      assert.match(bottomPanelTitle[1], /border-top-left-radius:\s*var\(--teriri-panel-radius\);/);
+      assert.match(bottomPanelTitle[1], /border-top-right-radius:\s*var\(--teriri-panel-radius\);/);
+
+      assert.doesNotMatch(
+        css,
+        /\.part\.panel\.basepanel\.top\.pane-composite-part \.composite\.title\.has-composite-bar \{/,
+      );
+
+      const leftPanelTitle = css.match(
+        /\.part\.panel\.basepanel\.left\.pane-composite-part \.composite\.title\.has-composite-bar \{\n([\s\S]*?)\n\}/,
+      );
+      assert.ok(leftPanelTitle);
+      assert.match(leftPanelTitle[1], /border-top-right-radius:\s*var\(--teriri-panel-radius\);/);
+      assert.doesNotMatch(leftPanelTitle[1], /border-bottom-/);
+
+      const rightPanelTitle = css.match(
+        /\.part\.panel\.basepanel\.right\.pane-composite-part \.composite\.title\.has-composite-bar \{\n([\s\S]*?)\n\}/,
+      );
+      assert.ok(rightPanelTitle);
+      assert.match(rightPanelTitle[1], /border-top-left-radius:\s*var\(--teriri-panel-radius\);/);
+      assert.doesNotMatch(rightPanelTitle[1], /border-bottom-/);
+
+      // 顶底活动栏 .global-activity 具备完整圆角、悬停与选中缩放规则
+      assert.match(
+        css,
+        /\.part\.sidebar > \.header-or-footer > \.global-activity \.action-item \.action-label \{\n  border-radius: var\(--teriri-list-radius\);/,
+      );
+      assert.match(
+        css,
+        /\.part\.sidebar > \.header-or-footer > \.global-activity \.action-item:hover \.action-label \{\n  transform: scale\(1\.1\);/,
+      );
+      assert.match(
+        css,
+        /\.part\.sidebar > \.header-or-footer > \.global-activity \.action-item\.checked \.action-label \{\n  transform: scale\(1\.06\);/,
+      );
+    }
+  });
+
+  it('虚拟列表排除矩阵应统一覆盖 5 类新增目标与既有排除项，且首屏抑制兼容 translate3d', () => {
+    const { css } = generateCss(parseConfig(createMapConfigReader({})));
+    const expectedExclusions = [
+      '.explorer-folders-view .monaco-list-row',
+      '.outline-pane .monaco-list-row',
+      '.interactive-session .monaco-list-row',
+      '.extensions-list .monaco-list-row',
+      '.code-cell-row',
+      '.markdown-cell-row',
+      '.action-widget .monaco-list-row',
+      '.settings-tree-container .monaco-list-row',
+      '.quick-input-list .monaco-list-row',
+      '.monaco-editor .overflowingContentWidgets .monaco-list-row',
+    ];
+
+    const listNotBlocks = [...css.matchAll(/\.monaco-list-row:not\(([\s\S]*?)\)(?::hover|\.focused)? \{/g)];
+    assert.equal(listNotBlocks.length, 4, '应包含过渡、悬停、聚焦与滑入动画 4 组统一的 :not(...) 排除块');
+    for (const block of listNotBlocks) {
+      for (const selector of expectedExclusions) {
+        assert.ok(
+          block[1].includes(selector),
+          `列表排除块应包含 ${selector}`,
+        );
+      }
+    }
+
+    // 首屏动画抑制同步匹配 top: 0px 与 translate3d(0px, 0px, 0px)
+    assert.match(
+      css,
+      /\.quick-input-widget \.monaco-list-rows\[style\*="top: 0px;"\] \.monaco-list-row,\n\.quick-input-widget \.monaco-list-rows\[style\*="translate3d\(0px, 0px, 0px\)"\] \.monaco-list-row,\n\.settings-tree-container \.monaco-list-rows\[style\*="top: 0px;"\] \.monaco-list-row,\n\.settings-tree-container \.monaco-list-rows\[style\*="translate3d\(0px, 0px, 0px\)"\] \.monaco-list-row \{\n  animation-duration: 0ms;\n\}/,
+    );
+  });
+
+  it('主题语义与高对比度无障碍防护：输入框隔离高对比度与重命名框、活动标签引用变量、状态栏保留调试与无文件夹语义色', () => {
+    const { css } = generateCss(parseConfig(createMapConfigReader({})));
+
+    // 1. 输入框透明背景限定在非高对比度且非重命名输入框场景
+    assert.doesNotMatch(css, /^div\.monaco-inputbox \{/m);
+    assert.match(
+      css,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.monaco-inputbox:not\(\.rename-input\) \{\n  background-color: transparent !important;\n\}/,
+    );
+
+    // 2. 活动标签页使用 var(--teriri-text-shadow-active)，不再硬编码 text-shadow
+    const activeTabBlock = css.match(/\.tabs-container > \.tab\.active \{\n([\s\S]*?)\n\}/);
+    assert.ok(activeTabBlock);
+    assert.match(activeTabBlock[1], /text-shadow:\s*var\(--teriri-text-shadow-active\);/);
+    assert.doesNotMatch(activeTabBlock[1], /0 0 1px var\(--vscode-tab-activeForeground\)/);
+
+    // 3. 状态栏派生常规/调试/无文件夹三态变量，并在高对比度下回退不透明原生色
+    assert.match(css, /--teriri-statusbar-debugging-bg:\s*color-mix\(in srgb, var\(--vscode-statusBar-debuggingBackground,/);
+    assert.match(css, /--teriri-statusbar-nofolder-bg:\s*color-mix\(in srgb, var\(--vscode-statusBar-noFolderBackground,/);
+    assert.match(
+      css,
+      /\.monaco-workbench\.no-folder footer\.part\.statusbar \{\n  background-color: var\(--teriri-statusbar-nofolder-bg, var\(--teriri-statusbar-bg, var\(--teriri-chrome-bg\)\)\) !important;\n\}/,
+    );
+    assert.match(
+      css,
+      /\.monaco-workbench\.debugging footer\.part\.statusbar \{\n  background-color: var\(--teriri-statusbar-debugging-bg, var\(--teriri-statusbar-bg, var\(--teriri-chrome-bg\)\)\) !important;\n\}/,
+    );
+    // 调试态规则位于无文件夹态之后，保证同时命中时调试态优先
+    assert.ok(
+      css.indexOf('.monaco-workbench.no-folder footer.part.statusbar') <
+        css.indexOf('.monaco-workbench.debugging footer.part.statusbar'),
+      '调试态状态栏规则应位于无文件夹态之后以保证优先级',
+    );
+
+    for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
+      const blockMatch = css.match(new RegExp(`^${selector} \\{\\n([\\s\\S]*?)\\n\\}`, 'm'));
+      assert.ok(blockMatch);
+      assert.match(
+        blockMatch[1],
+        /--teriri-statusbar-debugging-bg:\s*var\(--vscode-statusBar-debuggingBackground,/,
+      );
+      assert.match(
+        blockMatch[1],
+        /--teriri-statusbar-nofolder-bg:\s*var\(--vscode-statusBar-noFolderBackground,/,
+      );
+      assert.doesNotMatch(blockMatch[1], /color-mix\(/);
+    }
+  });
+
+  it('四类浮层修复：Peek 与右键菜单伪元素毛玻璃解耦、弹窗通知内部列表透明重置与命令面板响应式高度约束', () => {
+    const { css } = generateCss(parseConfig(createMapConfigReader({})));
+
+    // 1. Peek 视图去裁切与 .body::before 伪元素毛玻璃解耦
+    const peekWidgetBlock = css.match(/\.peekview-widget \{\n([\s\S]*?)\n\}/);
+    assert.ok(peekWidgetBlock, '应存在 .peekview-widget 基础规则');
+    assert.doesNotMatch(peekWidgetBlock[1], /overflow:\s*hidden/);
+
+    const peekHeadBlock = css.match(/\.peekview-widget \.head \{\n([\s\S]*?)\n\}/);
+    assert.ok(peekHeadBlock);
+    assert.match(peekHeadBlock[1], /border-top-left-radius:\s*var\(--teriri-overlay-radius\);/);
+    assert.match(peekHeadBlock[1], /border-top-right-radius:\s*var\(--teriri-overlay-radius\);/);
+
+    const peekBodyBlock = css.match(/\.peekview-widget \.body \{\n([\s\S]*?)\n\}/);
+    assert.ok(peekBodyBlock);
+    assert.match(peekBodyBlock[1], /position:\s*relative;/);
+    assert.match(peekBodyBlock[1], /z-index:\s*0;/);
+    assert.match(peekBodyBlock[1], /border-bottom-left-radius:\s*var\(--teriri-overlay-radius\);/);
+    assert.match(peekBodyBlock[1], /border-bottom-right-radius:\s*var\(--teriri-overlay-radius\);/);
+    assert.doesNotMatch(peekBodyBlock[1], /backdrop-filter/);
+    assert.doesNotMatch(peekBodyBlock[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+
+    const peekBodyBefore = css.match(/\.peekview-widget \.body::before \{\n([\s\S]*?)\n\}/);
+    assert.ok(peekBodyBefore, '应由 .peekview-widget .body::before 承载毛玻璃');
+    assert.match(peekBodyBefore[1], /position:\s*absolute;/);
+    assert.match(peekBodyBefore[1], /inset:\s*0;/);
+    assert.match(peekBodyBefore[1], /z-index:\s*-1;/);
+    assert.match(peekBodyBefore[1], /pointer-events:\s*none;/);
+    assert.match(peekBodyBefore[1], /border-radius:\s*inherit;/);
+    assert.match(peekBodyBefore[1], /background-color:\s*var\(--teriri-chrome-bg\);/);
+    assert.match(peekBodyBefore[1], /backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/);
+
+    // 2. 右键菜单 .monaco-menu-container::before 伪元素毛玻璃解耦，子菜单保留轻量毛玻璃
+    const menuContainerBlock = css.match(/\.monaco-menu-container \{\n([\s\S]*?)\n\}/);
+    assert.ok(menuContainerBlock);
+    assert.match(menuContainerBlock[1], /position:\s*relative;/);
+    assert.match(menuContainerBlock[1], /z-index:\s*0;/);
+    assert.match(menuContainerBlock[1], /background-color:\s*transparent !important;/);
+    assert.doesNotMatch(menuContainerBlock[1], /backdrop-filter/);
+    assert.doesNotMatch(menuContainerBlock[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+
+    const menuBeforeBlock = css.match(/\.monaco-menu-container::before \{\n([\s\S]*?)\n\}/);
+    assert.ok(menuBeforeBlock, '应由 .monaco-menu-container::before 承载毛玻璃');
+    assert.match(menuBeforeBlock[1], /position:\s*absolute;/);
+    assert.match(menuBeforeBlock[1], /inset:\s*0;/);
+    assert.match(menuBeforeBlock[1], /z-index:\s*-1;/);
+    assert.match(menuBeforeBlock[1], /pointer-events:\s*none;/);
+    assert.match(menuBeforeBlock[1], /border-radius:\s*inherit;/);
+    assert.match(menuBeforeBlock[1], /background-color:\s*var\(--teriri-surface-bg\);/);
+    assert.match(menuBeforeBlock[1], /backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
+
+    assert.match(
+      css,
+      /\.action-item \.monaco-submenu \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+    );
+
+    // 3. 弹窗通知内部列表结构透明重置（与通知中心对称，无广谱 div 透明选择器）
+    assert.match(
+      css,
+      /\.notifications-toasts \.notification-toast \.notifications-list-container,\n\.notifications-toasts \.notification-toast \.notifications-list-container > \.monaco-list,\n\.notifications-toasts \.notification-toast \.notifications-list-container > \.monaco-list > \.monaco-scrollable-element,\n\.notifications-toasts \.notification-toast \.notifications-list-container \.monaco-list-rows \{\n  background-color: transparent !important;\n\}/,
+    );
+    assert.doesNotMatch(css, /\.notifications-toasts \.notification-toast div \{/);
+
+    // 4. 命令面板响应式 top 偏移与视口剩余高度 max-height 约束
+    const quickInputBlock = css.match(/div\.quick-input-widget \{\n([\s\S]*?)\n\}/);
+    assert.ok(quickInputBlock);
+    assert.doesNotMatch(quickInputBlock[1], /top:\s*20vh/);
+    assert.match(quickInputBlock[1], /top:\s*clamp\(32px, 14vh, 160px\) !important;/);
+    assert.match(
+      quickInputBlock[1],
+      /max-height:\s*calc\(100vh - clamp\(32px, 14vh, 160px\) - 24px\);/,
+    );
+    assert.match(
+      css,
+      /div\.quick-input-widget \.quick-input-list \.monaco-list \{\n  max-height: calc\(100vh - clamp\(32px, 14vh, 160px\) - 104px\) !important;\n\}/,
+    );
+
+    // 5. 关闭动效后静态浮层解耦与高度约束依然完整保留
+    const staticCss = generateCss(
+      parseConfig(createMapConfigReader({ 'motion.enabled': false })),
+    ).css;
+    assert.match(staticCss, /\.peekview-widget \.body::before \{/);
+    assert.match(staticCss, /\.monaco-menu-container::before \{/);
+    assert.match(staticCss, /max-height:\s*calc\(100vh - clamp\(32px, 14vh, 160px\) - 24px\);/);
   });
 });
