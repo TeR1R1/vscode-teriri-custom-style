@@ -39,13 +39,13 @@ export function buildCursorModule(config: TeririStyleConfig): string {
         '  border-radius: inherit;',
         '  background: linear-gradient(180deg, #00ffff, #0000ff, #8b00ff, #ff0000, #ff7f00, #ffff00, #00ff00);',
         '  pointer-events: none;',
-        '  will-change: transform, opacity;',
+        '  will-change: opacity;',
         '  animation: teririRainbowCursor 8s linear infinite alternate;',
         '}',
         '@keyframes teririRainbowCursor {',
-        '  0% { opacity: 0; transform: translateY(0) scaleY(1); }',
-        '  50% { opacity: 0.95; transform: translateY(0) scaleY(1); }',
-        '  100% { opacity: 0.15; transform: translateY(0) scaleY(1); }',
+        '  0% { opacity: 0; }',
+        '  50% { opacity: 0.95; }',
+        '  100% { opacity: 0.15; }',
         '}',
       );
     }

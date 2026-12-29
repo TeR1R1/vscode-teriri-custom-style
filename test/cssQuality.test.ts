@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config/defaults';
 import { applyPresetToConfig, STYLE_PRESETS } from '../src/config/presets';
 import { generateCss } from '../src/styles/generator';
-import { TeririStyleConfig } from '../src/types';
+import { ModuleToggleConfig, TeririStyleConfig } from '../src/types';
 
 /** CSS 动画简写中的非名称关键字集合 */
 const ANIMATION_KEYWORDS = new Set([
@@ -224,7 +224,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       ...STYLE_PRESETS.map((preset) => ({
         label: `预设:${preset.id}`,
         config: applyPresetToConfig(DEFAULT_CONFIG, preset),
-        checkOrphans: preset.id === 'balanced' || preset.id === 'ultra-glass' || preset.id === 'vivid-classic',
+        checkOrphans: true,
       })),
       {
         label: '标签页:scale + 浅色主题',
@@ -305,6 +305,86 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         for (const def of defined.keys()) {
           assert.ok(referenced.has(def), `${item.label} 存在未被引用的孤立 @keyframes：${def}`);
         }
+      }
+      assertKeyframesCompositorSafe(defined, item.label);
+    }
+  });
+
+  it('单模块逐一关闭与单模块独立开启矩阵下均应满足零孤立 @keyframes 与全定义引用门禁', () => {
+    const moduleKeys = Object.keys(DEFAULT_CONFIG.modules) as Array<keyof ModuleToggleConfig>;
+    const allModulesOff: ModuleToggleConfig = {
+      ...DEFAULT_CONFIG.modules,
+      glassmorphism: false,
+      sidebar: false,
+      editor: false,
+      tabs: false,
+      commandPalette: false,
+      statusBar: false,
+      activityBar: false,
+      notifications: false,
+      menus: false,
+      scrollbar: false,
+      panel: false,
+      auxiliaryBar: false,
+      dialogs: false,
+      windowTransition: false,
+    };
+    const allModulesOn: ModuleToggleConfig = {
+      ...DEFAULT_CONFIG.modules,
+      glassmorphism: true,
+      sidebar: true,
+      editor: true,
+      tabs: true,
+      commandPalette: true,
+      statusBar: true,
+      activityBar: true,
+      notifications: true,
+      menus: true,
+      scrollbar: true,
+      panel: true,
+      auxiliaryBar: true,
+      dialogs: true,
+      windowTransition: true,
+    };
+
+    const matrixCases: Array<{ label: string; config: TeririStyleConfig }> = [
+      {
+        label: '全模块关闭 + 默认光标',
+        config: {
+          ...DEFAULT_CONFIG,
+          modules: allModulesOff,
+          cursor: { ...DEFAULT_CONFIG.cursor, style: 'default' as const },
+        },
+      },
+      ...moduleKeys.map((key) => ({
+        label: `仅开启单模块:${key}`,
+        config: {
+          ...DEFAULT_CONFIG,
+          modules: { ...allModulesOff, [key]: true },
+          cursor: { ...DEFAULT_CONFIG.cursor, style: 'default' as const },
+        },
+      })),
+      ...moduleKeys.map((key) => ({
+        label: `仅关闭单模块:${key}`,
+        config: {
+          ...DEFAULT_CONFIG,
+          modules: { ...allModulesOn, [key]: false },
+          cursor: { ...DEFAULT_CONFIG.cursor, style: 'default' as const },
+        },
+      })),
+    ];
+
+    for (const item of matrixCases) {
+      const { css } = generateCss(item.config);
+      const stripped = assertCssStructureBalanced(css, item.label);
+      const defined = extractKeyframesBlocks(stripped);
+      const referenced = extractReferencedAnimations(stripped);
+
+      for (const ref of referenced) {
+        assert.ok(defined.has(ref), `${item.label} 引用了未定义的 @keyframes：${ref}`);
+      }
+      for (const def of defined.keys()) {
+        assert.ok(referenced.has(def), `${item.label} 存在未被引用的孤立 @keyframes：${def}`);
       }
       assertKeyframesCompositorSafe(defined, item.label);
     }

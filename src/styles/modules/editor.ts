@@ -26,29 +26,15 @@ export function buildEditorModule(config: TeririStyleConfig): string {
   );
   if (keywordSelector) {
     parts.push(
+      '/* 关键字高亮采用静态 text-shadow，避免编辑与滚动触发虚拟化词元重绘动画 */',
       `${keywordSelector} {`,
       '  text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent);',
-      ...(config.motion.enabled
-        ? [
-            '  animation: teririKeywordGlowIn var(--teriri-duration-slow) ease-in forwards;',
-          ]
-        : []),
       '}',
-      `.monaco-workbench.vs ${keywordSelector},`,
-      `.monaco-workbench.hc-black ${keywordSelector},`,
-      `.monaco-workbench.hc-light ${keywordSelector} {`,
+      '/* 使用 :is(...) 封装主题前缀与自定义多选择器，防止逗号列表向深色主题泄漏 */',
+      `.monaco-workbench:is(.vs, .hc-black, .hc-light) :is(${keywordSelector}) {`,
       '  text-shadow: none;',
-      '  animation: none;',
       '}',
     );
-    if (config.motion.enabled) {
-      parts.push(
-        '@keyframes teririKeywordGlowIn {',
-        '  0% { text-shadow: none; }',
-        '  100% { text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent); }',
-        '}',
-      );
-    }
   }
 
   if (config.motion.enabled) {
@@ -66,6 +52,11 @@ export function buildEditorModule(config: TeririStyleConfig): string {
       '  0% { opacity: 0; transform: translateX(-50%); }',
       '  40% { opacity: 1; transform: translateX(1%); }',
       '  100% { transform: translateX(0%); }',
+      '}',
+      '@keyframes teririFadeLightBigIn {',
+      '  0% { opacity: 0.75; transform: scale(1); }',
+      '  40% { opacity: 1; transform: scale(1.1); }',
+      '  100% { opacity: 1; transform: scale(1); }',
       '}',
       '@keyframes teririTopIn {',
       '  0% { transform: translateY(-100%); opacity: 0; }',

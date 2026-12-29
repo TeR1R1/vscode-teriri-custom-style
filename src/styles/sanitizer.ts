@@ -209,10 +209,80 @@ function hasBalancedDelimiters(value: string): boolean {
 }
 
 /**
+ * 按顶层逗号拆分 CSS 选择器列表，忽略单双引号、圆括号与方括号内部的逗号。
+ */
+function splitTopLevelSelectorList(value: string): string[] {
+  const segments: string[] = [];
+  let quoteChar: "'" | '"' | null = null;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let segmentStart = 0;
+
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quoteChar) {
+      if (ch === quoteChar) {
+        quoteChar = null;
+      }
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quoteChar = ch;
+    } else if (ch === '(') {
+      parenDepth += 1;
+    } else if (ch === ')') {
+      parenDepth -= 1;
+    } else if (ch === '[') {
+      bracketDepth += 1;
+    } else if (ch === ']') {
+      bracketDepth -= 1;
+    } else if (ch === ',' && parenDepth === 0 && bracketDepth === 0) {
+      segments.push(value.slice(segmentStart, i));
+      segmentStart = i + 1;
+    }
+  }
+
+  segments.push(value.slice(segmentStart));
+  return segments;
+}
+
+/**
+ * 剥离单双引号内部文本，用于检测未加引号的非法关键字（如 !important）。
+ */
+function stripQuotedStrings(value: string): string {
+  let quoteChar: "'" | '"' | null = null;
+  let result = '';
+
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quoteChar) {
+      if (ch === quoteChar) {
+        quoteChar = null;
+      }
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quoteChar = ch;
+      continue;
+    }
+
+    result += ch;
+  }
+
+  return result;
+}
+
+/**
  * 校验 CSS 颜色函数是否为单一完整的外层函数调用（允许嵌套如 `color-mix(..., var(...))`），
- * 拒绝提前闭合或尾随多余内容（如 `rgb(1, 2, 3) extra()`、`rgb(1, 2, 3))`）。
+ * 拒绝提前闭合、方括号失配或尾随多余内容（如 `rgb(1, 2, 3) extra()`、`var(--x, [unclosed)`）。
  */
 function isValidColorFunction(value: string): boolean {
+  if (!hasBalancedDelimiters(value)) {
+    return false;
+  }
+
   const prefixMatch = SAFE_COLOR_FUNCTION_PREFIX.exec(value);
   if (!prefixMatch || !value.endsWith(')')) {
     return false;
@@ -257,7 +327,8 @@ function isValidColorFunction(value: string): boolean {
 
 /**
  * 清洗 CSS 选择器（例如 keywordHighlightSelector）。
- * 空字符串表示用户主动禁用，直接返回空字符串；非法内容或引号/括号未闭合时回退到安全默认值。
+ * 空字符串表示用户主动禁用，直接返回空字符串；
+ * 含危险字符、定界符未配平、空选择器段、首尾悬空组合符或 !important 时回退到安全默认值。
  */
 export function sanitizeCssSelector(value: string, fallback: string): string {
   const trimmed = value.trim();
@@ -271,6 +342,21 @@ export function sanitizeCssSelector(value: string, fallback: string): string {
   ) {
     return fallback;
   }
+
+  const segments = splitTopLevelSelectorList(trimmed);
+  for (const segment of segments) {
+    const part = segment.trim();
+    if (!part) {
+      return fallback;
+    }
+    if (/^[>+~]|[>+~]$/.test(part)) {
+      return fallback;
+    }
+    if (/!\s*important\b/i.test(stripQuotedStrings(part))) {
+      return fallback;
+    }
+  }
+
   return trimmed;
 }
 

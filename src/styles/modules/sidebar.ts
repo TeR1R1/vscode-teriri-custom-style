@@ -13,9 +13,6 @@ export function buildSidebarModule(config: TeririStyleConfig): string {
 
   if (config.motion.enabled) {
     parts.push(
-      '.extensions-list > .monaco-list > .monaco-scrollable-element .monaco-list-row {',
-      '  transition: transform var(--teriri-duration-base) var(--teriri-easing), opacity var(--teriri-duration-fast) var(--teriri-easing);',
-      '}',
       '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row {',
       '  animation: teririFileTopIn var(--teriri-duration-fast) var(--teriri-easing);',
       '  transition: transform var(--teriri-duration-quick) var(--teriri-easing), opacity var(--teriri-duration-quick) var(--teriri-easing);',
