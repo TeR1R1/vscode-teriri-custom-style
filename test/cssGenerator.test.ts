@@ -322,10 +322,14 @@ describe('样式生成器（styles/generator）', () => {
       autoResult.css,
       /\.monaco-workbench\.hc-light \{[\s\S]*?--teriri-border-color:\s*var\(--vscode-contrastBorder,/,
     );
-    // 关键字高亮移除硬编码亮黄 #fede5d，并拆分独立光晕关键帧以保留主题原语法着色
+    // 关键字高亮移除硬编码亮黄 #fede5d，采用静态 text-shadow 不再输出重绘动画 teririKeywordGlowIn
     assert.doesNotMatch(autoResult.css, /#fede5d/i);
     assert.doesNotMatch(autoResult.css, /--font-color-1:\s*currentColor;/);
-    assert.match(autoResult.css, /@keyframes teririKeywordGlowIn/);
+    assert.doesNotMatch(autoResult.css, /teririKeywordGlowIn/);
+    assert.match(
+      autoResult.css,
+      /span\.mtk8 \{\n  text-shadow: 0 0 6px color-mix\(in srgb, currentColor 45%, transparent\);\n\}/,
+    );
     // 统一两档浮层变量
     assert.match(autoResult.css, /--teriri-overlay-shadow-elevated:/);
     assert.match(autoResult.css, /--teriri-overlay-shadow-subtle:/);
@@ -339,11 +343,12 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(lightResult.css, /--teriri-text-shadow-active:\s*none;/);
   });
 
-  it('.monaco-workbench 作用域应在 auto/dark/light 三种模式下同步重声明 6 个复合变量', () => {
+  it('.monaco-workbench 作用域应在 auto/dark/light 三种模式下同步重声明内部复合变量，且 :root 保留扩展令牌', () => {
     const compositeVars = [
-      '--teriri-backdrop:',
       '--teriri-backdrop-soft:',
       '--teriri-backdrop-strong:',
+      '--teriri-backdrop-elevated:',
+      '--teriri-backdrop-subtle:',
       '--teriri-overlay-border:',
       '--teriri-overlay-shadow-elevated:',
       '--teriri-overlay-shadow-subtle:',
@@ -352,9 +357,16 @@ describe('样式生成器（styles/generator）', () => {
     for (const mode of ['auto', 'dark', 'light'] as const) {
       const config = parseConfig(createMapConfigReader({ 'theme.mode': mode }));
       const result = generateCss(config, { assetsRoot: REPO_ROOT });
+      const rootBlockMatch = result.css.match(/:root \{\n([\s\S]*?)\n\}/);
+      assert.ok(rootBlockMatch, `theme.mode=${mode} 应包含 :root 变量块`);
+      assert.match(rootBlockMatch[1], /--teriri-backdrop:/);
+      assert.match(rootBlockMatch[1], /--teriri-opacity:/);
+      assert.match(rootBlockMatch[1], /--teriri-blur:/);
+
       const workbenchBlockMatch = result.css.match(/\.monaco-workbench \{\n([\s\S]*?)\n\}/);
       assert.ok(workbenchBlockMatch, `theme.mode=${mode} 应包含 .monaco-workbench 复合变量块`);
       const blockBody = workbenchBlockMatch[1];
+      assert.doesNotMatch(blockBody, /--teriri-backdrop:/);
       for (const variableName of compositeVars) {
         assert.ok(
           blockBody.includes(variableName),
@@ -413,7 +425,7 @@ describe('样式生成器（styles/generator）', () => {
         assert.match(body, /--teriri-blur:\s*0px;/);
         assert.match(body, /--teriri-brightness:\s*100%;/);
         assert.match(body, /--teriri-saturate:\s*100%;/);
-        assert.match(body, /--teriri-backdrop:\s*none;/);
+        assert.doesNotMatch(body, /--teriri-backdrop:/);
         assert.match(body, /--teriri-backdrop-soft:\s*none;/);
         assert.match(body, /--teriri-backdrop-strong:\s*none;/);
         assert.match(body, /--teriri-overlay-shadow-elevated:\s*none;/);
@@ -545,12 +557,17 @@ describe('样式生成器（styles/generator）', () => {
     );
     const { css } = generateCss(config);
 
-    // 彩虹光标使用伪元素合成层动画，无 background-position 动画与 filter: blur
+    // 彩虹光标使用伪元素合成层单属性 opacity 动画，收敛 will-change 为 opacity，无恒定 transform 与 filter: blur
     const rainbowKf = css.match(/@keyframes teririRainbowCursor \{[\s\S]*?\n\}/);
     assert.ok(rainbowKf, '彩虹光标开启时应定义 @keyframes teririRainbowCursor');
     assert.doesNotMatch(rainbowKf[0], /background-position/);
     assert.match(rainbowKf[0], /opacity/);
-    assert.match(rainbowKf[0], /transform/);
+    assert.doesNotMatch(rainbowKf[0], /transform/);
+    assert.match(
+      css,
+      /\.monaco-editor \.cursors-layer > div\.cursor::before \{[^}]*will-change:\s*opacity;/,
+    );
+    assert.doesNotMatch(css, /will-change:\s*transform,\s*opacity/);
     assert.doesNotMatch(css, /div\.cursor::after \{[^}]*filter:\s*blur/);
 
     // 标签页激活与活动行号关键帧仅动画化合成层属性
@@ -598,16 +615,17 @@ describe('样式生成器（styles/generator）', () => {
     );
     const { css } = generateCss(config);
 
-    // 关键字规则仅通过 teririKeywordGlowIn 过渡 text-shadow，不设置 --font-color-1: currentColor 或 color
+    // 关键字规则采用静态 text-shadow 保留主题原有语法色，不输出重绘动画且通过 :is(...) 在浅色/高对比度下重置
     assert.match(
       css,
-      /span\.mtk4 \{[\s\S]*?animation:\s*teririKeywordGlowIn var\(--teriri-duration-slow\)/,
+      /span\.mtk4 \{\n  text-shadow: 0 0 6px color-mix\(in srgb, currentColor 45%, transparent\);\n\}/,
     );
     assert.doesNotMatch(css, /span\.mtk4 \{[^}]*--font-color-[01]/);
-    const kwKf = css.match(/@keyframes teririKeywordGlowIn \{[\s\S]*?\n\}/);
-    assert.ok(kwKf, '应输出 @keyframes teririKeywordGlowIn');
-    assert.doesNotMatch(kwKf[0], /(?:^|[;\s{])color\s*:/);
-    assert.match(kwKf[0], /text-shadow:\s*0 0 6px color-mix\(in srgb, currentColor 45%, transparent\);/);
+    assert.doesNotMatch(css, /teririKeywordGlowIn/);
+    assert.match(
+      css,
+      /\.monaco-workbench:is\(\.vs, \.hc-black, \.hc-light\) :is\(span\.mtk4\) \{\n  text-shadow: none;\n\}/,
+    );
 
     // 资源管理器 .focused 收敛为 .focused:not(.selected)，保留 .selected 的 translateX(2px)
     assert.match(
@@ -701,7 +719,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(css, /\.monaco-hover:not\(\.hidden\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/);
     assert.match(
       css,
-      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container\)\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover\)\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
     );
     assert.match(
       css,
@@ -740,10 +758,10 @@ describe('样式生成器（styles/generator）', () => {
       /\.monaco-workbench:has\(> div\.quick-input-widget:not\(\[style\*="display: none"\]\)\)::before \{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*pointer-events:\s*none;[^}]*z-index:\s*2500;/,
     );
 
-    // 上下文视图与菜单单层宿主分离，且 .monaco-menu-container 动画不含 forwards
+    // 上下文视图与菜单/悬浮框单层宿主分离，且 .monaco-menu-container 动画不含 forwards
     assert.match(
       css,
-      /\.context-view\.monaco-component:has\(\.monaco-menu-container\) \{[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
+      /\.context-view\.monaco-component:has\(\.monaco-menu-container, \.monaco-hover\) \{[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
     );
     assert.match(
       css,
@@ -905,5 +923,196 @@ describe('样式生成器（styles/generator）', () => {
       assert.doesNotMatch(cssChunk, /\banimation\s*:/);
       assert.doesNotMatch(cssChunk, /\btransition\s*:/);
     }
+  });
+
+  it('运行时渲染性能优化：悬浮框单层毛玻璃、副侧边栏仅模糊标题栏、窗口过渡精确收敛与 5 处冗余动效彻底清理', () => {
+    const config = parseConfig(
+      createMapConfigReader({
+        'modules.windowTransition': true,
+        'cursor.style': 'rainbow',
+      }),
+    );
+    const { css } = generateCss(config);
+
+    // 1. 关键字高亮无重绘动画且无 teririFadeLightIn / div.ibwrapper
+    assert.doesNotMatch(css, /teririKeywordGlowIn/);
+    assert.doesNotMatch(css, /teririFadeLightIn/);
+    assert.doesNotMatch(css, /div\.ibwrapper/);
+
+    // 2. 悬浮框单层毛玻璃隔离（外层 .context-view 排除 .monaco-hover）
+    assert.match(
+      css,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover\)\) \{/,
+    );
+    assert.match(
+      css,
+      /\.context-view\.monaco-component:has\(\.monaco-menu-container, \.monaco-hover\) \{[^}]*background-color:\s*transparent !important;[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
+    );
+    assert.match(
+      css,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover\)\)\.bottom\.left\[style\*="left"\],/,
+    );
+
+    // 3. 副侧边栏模糊策略对齐底部面板：整块容器无 backdrop-filter，仅标题栏施加柔和毛玻璃与半透明背景
+    const auxContainerMatch = css.match(/\.part\.auxiliarybar \{\n([\s\S]*?)\n\}/);
+    assert.ok(auxContainerMatch, '应存在 .part.auxiliarybar 容器规则');
+    assert.doesNotMatch(auxContainerMatch[1], /backdrop-filter/);
+    assert.match(
+      css,
+      /\.part\.auxiliarybar > \.composite\.title \{[^}]*background-color:\s*var\(--teriri-chrome-bg\) !important;[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+    );
+    const paneHeaderMatch = css.match(/\.part\.auxiliarybar \.pane-header \{\n([\s\S]*?)\n\}/);
+    assert.ok(paneHeaderMatch, '应存在 .part.auxiliarybar .pane-header 规则');
+    assert.doesNotMatch(paneHeaderMatch[1], /\btransition\s*:/);
+
+    // 4. 窗口平移选择器精确收敛，移除根容器 :has()、宽泛 div[style*=""] 与通配符 * 排除列表
+    assert.match(
+      css,
+      /\.split-view-container > \.split-view-view:not\(:has\(> \.terminal-outer-container\)\) \{\n  transition-property: top, left, width, height;/,
+    );
+    assert.doesNotMatch(css, /\.monaco-workbench:not\(:has\(\.monaco-sash\.active\)\)/);
+    assert.doesNotMatch(css, /div\[style\*="top"\]/);
+    assert.doesNotMatch(css, /\.editor-scrollable \*/);
+
+    // 5. 标签页激活态仅执行 teririTabActive，扩展列表无死 transition
+    assert.match(
+      css,
+      /\.tabs-container > \.tab\.active \{\n  animation: teririTabActive var\(--teriri-duration-base\) var\(--teriri-easing\);\n\}/,
+    );
+    assert.doesNotMatch(
+      css,
+      /\.extensions-list > \.monaco-list > \.monaco-scrollable-element \.monaco-list-row \{/,
+    );
+  });
+
+  it('严格选择器与颜色值清洗：拦截 5 类非法选择器与 2 类未闭合方括号颜色函数，放行合法复合输入', () => {
+    // 5 类非法选择器：尾逗号、前导逗号、连续逗号、首尾悬空组合符、!important（不区分大小写）
+    assert.equal(sanitizeCssSelector('span.mtk8,', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector(',span.mtk8', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8,,span.mtk4', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8 >', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('> span.mtk8', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8 +', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('~ span.mtk8', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8 !important', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8 !IMPORTANT', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk4, span.mtk8 ! important', 'span.mtk8'), 'span.mtk8');
+
+    // 放行合法多选择器、组合符、属性内逗号与函数伪类
+    assert.equal(
+      sanitizeCssSelector('span.mtk4, span.mtk8', 'span.mtk8'),
+      'span.mtk4, span.mtk8',
+    );
+    assert.equal(
+      sanitizeCssSelector('span[data-a="1,2"]', 'span.mtk8'),
+      'span[data-a="1,2"]',
+    );
+    assert.equal(
+      sanitizeCssSelector('.view-lines > .view-line span.mtk4, :is(span.mtk8, span.mtk9)', 'span.mtk8'),
+      '.view-lines > .view-line span.mtk4, :is(span.mtk8, span.mtk9)',
+    );
+
+    // 2 类未闭合方括号颜色函数应拦截回退
+    assert.equal(sanitizeCssColor('var(--x, [unclosed)', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('var(--x, unclosed])', '#00e5ff'), '#00e5ff');
+  });
+
+  it('编辑器多选择器应隔离至浅色与高对比度主题，动效关闭时不输出冗余 animation: none', () => {
+    const multiSelectorConfig = parseConfig(
+      createMapConfigReader({
+        'typography.keywordHighlightSelector': 'span.mtk4, span.mtk8',
+      }),
+    );
+    const multiResult = generateCss(multiSelectorConfig);
+    assert.match(
+      multiResult.css,
+      /span\.mtk4, span\.mtk8 \{\n  text-shadow: 0 0 6px color-mix\(in srgb, currentColor 45%, transparent\);\n\}/,
+    );
+    assert.match(
+      multiResult.css,
+      /\.monaco-workbench:is\(\.vs, \.hc-black, \.hc-light\) :is\(span\.mtk4, span\.mtk8\) \{\n  text-shadow: none;\n\}/,
+    );
+    assert.doesNotMatch(multiResult.css, /\.monaco-workbench\.vs span\.mtk4, span\.mtk8/);
+
+    const staticConfig = parseConfig(
+      createMapConfigReader({
+        'motion.enabled': false,
+        'typography.keywordHighlightSelector': 'span.mtk4, span.mtk8',
+      }),
+    );
+    const staticResult = generateCss(staticConfig);
+    assert.doesNotMatch(staticResult.css, /\banimation\s*:\s*none\s*;/);
+  });
+
+  it('无障碍降级规则应按启用模块与子配置动态裁剪，全模块关闭无残留，彩虹光标追加 will-change: auto', () => {
+    // 1. 全部 14 个模块关闭且 cursor.style 为 default 时，省略空的选择器规则块（无任何 !important 选择器）
+    const allOffConfig = parseConfig(
+      createMapConfigReader({
+        'modules.glassmorphism': false,
+        'modules.sidebar': false,
+        'modules.editor': false,
+        'modules.tabs': false,
+        'modules.commandPalette': false,
+        'modules.statusBar': false,
+        'modules.activityBar': false,
+        'modules.notifications': false,
+        'modules.menus': false,
+        'modules.scrollbar': false,
+        'modules.panel': false,
+        'modules.auxiliaryBar': false,
+        'modules.dialogs': false,
+        'modules.windowTransition': false,
+        'cursor.style': 'default',
+      }),
+    );
+    const allOffResult = generateCss(allOffConfig);
+    const allOffReduced = allOffResult.css.match(
+      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/,
+    );
+    assert.ok(allOffReduced, '应保留时长变量降级媒体查询');
+    assert.doesNotMatch(allOffReduced[0], /!important/);
+    assert.doesNotMatch(allOffReduced[0], /animation-duration/);
+    assert.doesNotMatch(allOffReduced[0], /transition-duration/);
+
+    // 2. 开启彩虹光标、Emoji 指示与窗口过渡时，精确输出对应降级选择器与 will-change: auto !important
+    const richConfig = parseConfig(
+      createMapConfigReader({
+        'cursor.style': 'rainbow',
+        'sidebar.showEmojiIndicator': true,
+        'modules.windowTransition': true,
+      }),
+    );
+    const richResult = generateCss(richConfig);
+    const richReduced = richResult.css.match(
+      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/,
+    );
+    assert.ok(richReduced);
+    assert.match(
+      richReduced[0],
+      /\.split-view-container > \.split-view-view:not\(:has\(> \.terminal-outer-container\)\)/,
+    );
+    assert.match(
+      richReduced[0],
+      /\.monaco-editor \.cursors-layer > div\.cursor::before \{\n    will-change: auto !important;\n  \}/,
+    );
+    assert.match(richReduced[0], /span\.monaco-icon-name-container::after/);
+    assert.match(
+      richReduced[0],
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover\)\)/,
+    );
+    assert.doesNotMatch(richReduced[0], /div\.ibwrapper/);
+    assert.doesNotMatch(richReduced[0], /\.part\.auxiliarybar \.pane-header/);
+    assert.doesNotMatch(richReduced[0], /span\.mtk8/);
+
+    // 3. 默认配置关闭 Emoji、彩虹光标与窗口过渡时，降级块中不应残留这三类选择器
+    const defaultResult = generateCss(parseConfig(createMapConfigReader({})));
+    const defaultReduced = defaultResult.css.match(
+      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/,
+    );
+    assert.ok(defaultReduced);
+    assert.doesNotMatch(defaultReduced[0], /span\.monaco-icon-name-container::after/);
+    assert.doesNotMatch(defaultReduced[0], /div\.cursor::before/);
+    assert.doesNotMatch(defaultReduced[0], /will-change:\s*auto !important/);
+    assert.doesNotMatch(defaultReduced[0], /\.split-view-container > \.split-view-view/);
   });
 });

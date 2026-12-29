@@ -6,7 +6,6 @@ export function buildAuxiliaryBarModule(config: TeririStyleConfig): string {
     '/* === 模块：副侧边栏 === */',
     '.part.auxiliarybar {',
     '  background-color: var(--teriri-chrome-bg) !important;',
-    '  backdrop-filter: var(--teriri-backdrop-subtle);',
     '}',
     '.part.auxiliarybar.right {',
     '  border-left: 1px solid var(--teriri-border-color);',
@@ -16,16 +15,14 @@ export function buildAuxiliaryBarModule(config: TeririStyleConfig): string {
     '  border-right: 1px solid var(--teriri-border-color);',
     '  border-top-right-radius: var(--teriri-radius-sm);',
     '}',
+    '/* 仅对副侧边栏标题栏施加柔和毛玻璃，避开内容画布与流式输出区域（与底部面板策略对齐） */',
     '.part.auxiliarybar > .composite.title {',
+    '  background-color: var(--teriri-chrome-bg) !important;',
+    '  backdrop-filter: var(--teriri-backdrop-subtle);',
     '  border-bottom: 1px solid var(--teriri-border-color);',
     '}',
     '.part.auxiliarybar .pane-header {',
     '  border-radius: var(--teriri-list-radius);',
-    ...(config.motion.enabled
-      ? [
-          '  transition: transform var(--teriri-duration-quick) var(--teriri-easing), opacity var(--teriri-duration-fast) var(--teriri-easing);',
-        ]
-      : []),
     '}',
     '.part.auxiliarybar .monaco-list-row {',
     '  border-radius: var(--teriri-list-radius);',

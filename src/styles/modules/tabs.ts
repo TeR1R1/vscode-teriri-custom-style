@@ -75,8 +75,9 @@ export function buildTabsModule(config: TeririStyleConfig): string {
 
   if (config.motion.enabled) {
     parts.push(
+      '/* 激活态仅执行 teririTabActive，避免与入场关键帧在同周期内对 transform/opacity 互相覆盖 */',
       '.tabs-container > .tab.active {',
-      `  animation: ${tabAnim.keyframe} var(--teriri-duration-base) var(--teriri-easing), teririTabActive var(--teriri-duration-base) var(--teriri-easing);`,
+      '  animation: teririTabActive var(--teriri-duration-base) var(--teriri-easing);',
       '}',
       '@keyframes teririTabActive {',
       '  0% { opacity: 0.85; transform: scale(1); }',

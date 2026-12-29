@@ -1,64 +1,125 @@
 import { DEFAULT_CONFIG } from '../../config/defaults';
 import { TeririStyleConfig } from '../../types';
-import { sanitizeCssSelector } from '../sanitizer';
 
-const TERIRI_ANIMATED_SELECTORS: readonly string[] = [
-  '.monaco-scrollable-element > .scrollbar > .slider',
-  '.monaco-list-row',
-  '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row span.monaco-icon-name-container::after',
-  '.tabs-container > .tab',
-  '.tabs-container > .tab.active',
-  '.monaco-breadcrumb-item',
-  'div.active-line-number',
-  'div.sticky-widget',
-  'div.quick-input-widget',
-  '.monaco-workbench:has(> div.quick-input-widget:not([style*="display: none"]))::before',
-  'div.command-center',
-  'div.ibwrapper',
-  '.overflowingContentWidgets .editor-widget.suggest-widget',
-  '.overflowingContentWidgets .monaco-hover:not(.hidden)',
-  '.overflowingOverlayWidgets .suggest-details',
-  'footer.part.statusbar .statusbar-item > a',
-  'footer.part.statusbar .statusbar-item > span.statusbar-item-label',
-  '.part.activitybar .action-item .action-label',
-  '.part.sidebar > .header-or-footer > .composite-bar-container .action-item .action-label',
-  '.notifications-center.visible',
-  '.notifications-toasts .notification-toast',
-  '.monaco-menu-container',
-  '.context-view.monaco-component:not(:has(.monaco-menu-container))',
-  '.monaco-editor .cursors-layer > div.cursor::before',
-  '.part.panel .composite.title .action-item .action-label',
-  '.part.panel > .content > .composite-viewlet',
-  '.part.auxiliarybar .composite.title .action-item .action-label',
-  '.part.auxiliarybar .pane-header',
-  '.part.auxiliarybar > .content > .composite-viewlet',
-  '.monaco-dialog-modal-block',
-  '.monaco-dialog-box',
-  '.monaco-dialog-box .dialog-buttons-row .monaco-button',
-  '.peekview-widget',
-  '.split-view-container > .split-view-view',
-];
+/**
+ * 按实际启用的模块与子配置收集需要纳入无障碍降级的扩展动效选择器。
+ */
+function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
+  const { modules, cursor, sidebar } = config;
+  const selectors: string[] = [];
 
-/** 系统“减弱动态效果”无障碍降级规则（精确收敛至扩展自身动效选择器，不拦截 VS Code 原生加载动画） */
-export function buildReducedMotionRule(config?: TeririStyleConfig): string {
-  const selectors = [...TERIRI_ANIMATED_SELECTORS];
-  if (config) {
-    const keywordSelector = sanitizeCssSelector(
-      config.typography.keywordHighlightSelector,
-      DEFAULT_CONFIG.typography.keywordHighlightSelector,
+  if (modules.scrollbar) {
+    selectors.push(
+      '.monaco-scrollable-element > .scrollbar > .slider',
+      '.monaco-list-row',
     );
-    if (keywordSelector) {
-      selectors.push(keywordSelector);
+  }
+
+  if (modules.sidebar) {
+    selectors.push(
+      '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row',
+    );
+    if (sidebar.showEmojiIndicator) {
+      selectors.push(
+        '.explorer-folders-view > .monaco-list > .monaco-scrollable-element .monaco-list-row span.monaco-icon-name-container::after',
+      );
     }
   }
 
-  const formattedSelectors = selectors
-    .map((selector, idx) =>
-      idx === selectors.length - 1 ? `  ${selector} {` : `  ${selector},`,
-    );
+  if (modules.tabs) {
+    selectors.push('.tabs-container > .tab', '.tabs-container > .tab.active');
+  }
 
-  return [
-    '/* === 减弱动态效果无障碍兼容（仅收敛扩展自身动效） === */',
+  if (modules.editor) {
+    selectors.push(
+      '.monaco-breadcrumb-item',
+      'div.active-line-number',
+      'div.sticky-widget',
+    );
+  }
+
+  if (modules.commandPalette) {
+    selectors.push(
+      'div.quick-input-widget',
+      '.monaco-workbench:has(> div.quick-input-widget:not([style*="display: none"]))::before',
+      'div.command-center',
+      '.overflowingContentWidgets .editor-widget.suggest-widget',
+      '.overflowingContentWidgets .monaco-hover:not(.hidden)',
+      '.overflowingOverlayWidgets .suggest-details',
+    );
+  }
+
+  if (modules.statusBar) {
+    selectors.push(
+      'footer.part.statusbar .statusbar-item > a',
+      'footer.part.statusbar .statusbar-item > span.statusbar-item-label',
+    );
+  }
+
+  if (modules.activityBar) {
+    selectors.push(
+      '.part.activitybar .action-item .action-label',
+      '.part.sidebar > .header-or-footer > .composite-bar-container .action-item .action-label',
+    );
+  }
+
+  if (modules.notifications) {
+    selectors.push(
+      '.notifications-center.visible',
+      '.notifications-toasts .notification-toast',
+    );
+  }
+
+  if (modules.menus) {
+    selectors.push(
+      '.monaco-menu-container',
+      '.context-view.monaco-component:not(:has(.monaco-menu-container, .monaco-hover))',
+    );
+  }
+
+  if (cursor.style === 'rainbow') {
+    selectors.push('.monaco-editor .cursors-layer > div.cursor::before');
+  }
+
+  if (modules.panel) {
+    selectors.push(
+      '.part.panel .composite.title .action-item .action-label',
+      '.part.panel > .content > .composite-viewlet',
+    );
+  }
+
+  if (modules.auxiliaryBar) {
+    selectors.push(
+      '.part.auxiliarybar .composite.title .action-item .action-label',
+      '.part.auxiliarybar > .content > .composite-viewlet',
+    );
+  }
+
+  if (modules.dialogs) {
+    selectors.push(
+      '.monaco-dialog-modal-block',
+      '.monaco-dialog-box',
+      '.monaco-dialog-box .dialog-buttons-row .monaco-button',
+      '.peekview-widget',
+    );
+  }
+
+  if (modules.windowTransition) {
+    selectors.push(
+      '.split-view-container > .split-view-view:not(:has(> .terminal-outer-container))',
+    );
+  }
+
+  return selectors;
+}
+
+/** 系统“减弱动态效果”无障碍降级规则（按已启用模块与子配置动态裁剪，不拦截 VS Code 原生加载动画） */
+export function buildReducedMotionRule(
+  config: TeririStyleConfig = DEFAULT_CONFIG,
+): string {
+  const selectors = collectActiveAnimatedSelectors(config);
+  const lines: string[] = [
+    '/* === 减弱动态效果无障碍兼容（仅收敛已启用模块的扩展自身动效） === */',
     '@media (prefers-reduced-motion: reduce) {',
     '  :root,',
     '  .monaco-workbench {',
@@ -67,11 +128,29 @@ export function buildReducedMotionRule(config?: TeririStyleConfig): string {
     '    --teriri-duration-quick: 0.01ms;',
     '    --teriri-duration-slow: 0.01ms;',
     '  }',
-    ...formattedSelectors,
-    '    animation-duration: 0.01ms !important;',
-    '    animation-iteration-count: 1 !important;',
-    '    transition-duration: 0.01ms !important;',
-    '  }',
-    '}',
-  ].join('\n');
+  ];
+
+  if (selectors.length > 0) {
+    const formattedSelectors = selectors.map((selector, idx) =>
+      idx === selectors.length - 1 ? `  ${selector} {` : `  ${selector},`,
+    );
+    lines.push(
+      ...formattedSelectors,
+      '    animation-duration: 0.01ms !important;',
+      '    animation-iteration-count: 1 !important;',
+      '    transition-duration: 0.01ms !important;',
+      '  }',
+    );
+  }
+
+  if (config.cursor.style === 'rainbow') {
+    lines.push(
+      '  .monaco-editor .cursors-layer > div.cursor::before {',
+      '    will-change: auto !important;',
+      '  }',
+    );
+  }
+
+  lines.push('}');
+  return lines.join('\n');
 }

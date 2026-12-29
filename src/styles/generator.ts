@@ -66,7 +66,10 @@ export function generateCss(
   chunks.push(buildCssVariables(config, options.detectedColorTheme));
 
   if (config.motion.enabled) {
-    chunks.push(buildSharedKeyframes());
+    const sharedKeyframesCss = buildSharedKeyframes(config);
+    if (sharedKeyframesCss) {
+      chunks.push(sharedKeyframesCss);
+    }
   }
 
   if (config.modules.glassmorphism) {
