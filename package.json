@@ -146,7 +146,7 @@
             "scope": "application",
             "default": true,
             "order": 4,
-            "description": "修改扩展设置后自动防抖重新生成并注入样式（关闭后需手动执行“重新应用样式”）。"
+            "description": "修改扩展设置或保存外部自定义 CSS 文件（teririStyle.customCssPath）后，仅由当前聚焦窗口自动防抖（600ms）重新生成并注入样式（关闭后需手动执行“重新应用样式”）。"
           },
           "teririStyle.ui.showStatusBar": {
             "type": "boolean",
@@ -167,21 +167,21 @@
             "scope": "application",
             "default": true,
             "order": 1,
-            "description": "启用毛玻璃与背景透明基础支持（窗口透明容器、底色统一、四向面板圆角与基础列表行圆角）。"
+            "description": "启用毛玻璃与背景透明基础支持（工作台底色统一、标签栏与输入框透明容器、分割线边框与基础列表行圆角）。"
           },
           "teririStyle.modules.sidebar": {
             "type": "boolean",
             "scope": "application",
             "default": true,
             "order": 2,
-            "description": "启用侧边栏与资源管理器样式及动效（文件列表入场动画、展开高度平滑过渡、选中/悬停状态图标提示、扩展列表过渡）。"
+            "description": "启用侧边栏与资源管理器样式及动效（文件列表纯合成层入场与选中过渡、可选 Emoji 状态指示图标与扩展列表位偏移保护）。"
           },
           "teririStyle.modules.editor": {
             "type": "boolean",
             "scope": "application",
             "default": true,
             "order": 3,
-            "description": "启用编辑器区域样式与动效（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑导航动画、提示灯泡平滑移动与关键字光效）。"
+            "description": "启用编辑器区域样式与动效（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑入场动画与关键字高亮光效）。"
           },
           "teririStyle.modules.tabs": {
             "type": "boolean",
@@ -195,7 +195,7 @@
             "scope": "application",
             "default": true,
             "order": 5,
-            "description": "启用命令面板与浮层弹窗样式及动效（Quick Input 命令框、顶部命令中心、查找替换窗口、代码补全提示框与悬停提示框）。"
+            "description": "启用命令面板与浮层弹窗样式及动效（Quick Input 命令框、顶部命令中心、查找替换窗口、代码补全、悬停提示框与内联对话浮层）。"
           },
           "teririStyle.modules.statusBar": {
             "type": "boolean",
@@ -223,7 +223,7 @@
             "scope": "application",
             "default": true,
             "order": 9,
-            "description": "启用右键菜单、上下文下拉菜单与悬停提示框的毛玻璃、圆角及入场动效。"
+            "description": "启用右键菜单、上下文下拉浮层与代码操作菜单（Quick Fix / 重构）的毛玻璃、圆角及入场动效。"
           },
           "teririStyle.modules.scrollbar": {
             "type": "boolean",
@@ -265,7 +265,7 @@
             "scope": "application",
             "default": false,
             "order": 15,
-            "description": "启用窗口分割区域平滑平移过渡动画（如切换侧边栏、最大化或调整布局时的过渡效果）。默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销。"
+            "description": "启用窗口分割区域平滑平移过渡动画（切换侧边栏、最大化或调整布局时的过渡效果，排除终端容器以保护画布稳定；需同时开启总动效开关）。默认关闭，开启后在频繁缩放窗口时可能增加布局重排开销。"
           }
         }
       },
@@ -419,13 +419,13 @@
               "light"
             ],
             "enumDescriptions": [
-              "自动适配当前 VS Code 深色或浅色主题（推荐）",
-              "强制使用深色玻璃色调与阴影",
-              "强制使用浅色玻璃色调与阴影"
+              "自动跟随当前 VS Code 深色、浅色与高对比度主题，通过纯 CSS 实时免重载切换（推荐）",
+              "强制使用深色毛玻璃色调与阴影（高对比度主题仍自动降级保护）",
+              "强制使用浅色毛玻璃色调与阴影（高对比度主题仍自动降级保护）"
             ],
             "default": "auto",
             "order": 1,
-            "description": "毛玻璃浮层、边框与阴影的深浅色主题适配策略。"
+            "description": "毛玻璃浮层、边框与阴影的深浅色及高对比度主题适配策略（auto 模式通过纯 CSS 实时免重载切换，高对比度主题在全部模式下均自动降级保护）。"
           },
           "teririStyle.cursor.style": {
             "type": "string",
@@ -514,7 +514,7 @@
             "scope": "application",
             "default": "",
             "order": 2,
-            "description": "外部自定义 CSS 文件路径（支持绝对路径或以 ~ 开头的用户目录路径），应用样式时会自动读取并追加到末尾。"
+            "description": "外部自定义 CSS 文件路径（仅支持绝对路径或以 ~/ 开头的用户目录路径，自动拦截相对路径与目录路径并解析符号链接真实目标）；应用样式时自动读取并追加到末尾，开启 autoApplyOnConfigChange 后保存文件将由聚焦窗口自动防抖重注入。"
           }
         }
       }

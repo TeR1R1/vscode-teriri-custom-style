@@ -38,7 +38,7 @@ export function buildNotificationsModule(config: TeririStyleConfig): string {
   return parts.join('\n');
 }
 
-/** 模块：右键菜单、上下文菜单与悬浮提示框 */
+/** 模块：右键菜单、上下文下拉浮层与代码操作菜单 */
 export function buildMenusModule(config: TeririStyleConfig): string {
   const parts: string[] = [
     '/* === 模块：菜单与上下文浮层 === */',

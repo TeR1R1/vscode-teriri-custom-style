@@ -304,11 +304,42 @@ describe('集中式文案与模块计数契约（ui/copy & styles/generator）',
 
     assert.doesNotMatch(readmeRaw, /Teriri 自定义样式/);
     assert.doesNotMatch(readmeRaw, /悬停提示窗|鼠标悬停提示窗口|悬停文档浮层|悬停提示气泡|悬停浮层/);
+    assert.doesNotMatch(
+      readmeRaw,
+      /`[^`]+`\s+(?:px|%|ms)\b/,
+      'README.md 参数表单位应统一写入反引号内且不带多余空格（如 `0–40px`）',
+    );
     assert.match(readmeRaw, /路径异常/);
     assert.match(readmeRaw, /不支持 Web 宿主/);
     assert.match(readmeRaw, /extensionKind/);
     assert.match(readmeRaw, /v2 多编辑器/);
     assert.match(readmeRaw, /Teriri 样式 · 未注入/);
+
+    // 3. 核对 MODULE_METADATA 中悬停提示框归属唯一且 README 预设表与实际模块计数一致
+    const menusMeta = MODULE_METADATA.find((item) => item.key === 'menus');
+    const commandPaletteMeta = MODULE_METADATA.find(
+      (item) => item.key === 'commandPalette',
+    );
+    assert.ok(menusMeta && commandPaletteMeta);
+    assert.doesNotMatch(menusMeta.label, /悬停提示框/);
+    assert.doesNotMatch(menusMeta.description, /悬停提示框/);
+    assert.match(commandPaletteMeta.description, /悬停提示框/);
+
+    for (const preset of STYLE_PRESETS) {
+      const applied = applyPresetToConfig(DEFAULT_CONFIG, preset);
+      const countText = formatModuleCount(
+        countEnabledModules(applied.modules),
+        MODULE_METADATA.length,
+      );
+      const presetRowPattern = new RegExp(
+        `\\*\\*${preset.name}\\*\\*[^\\n]*${countText.replace('/', '\\/')}`,
+      );
+      assert.match(
+        readmeRaw,
+        presetRowPattern,
+        `README.md 预设表「${preset.name}」行应准确标注模块计数 ${countText}`,
+      );
+    }
   });
 });
 
