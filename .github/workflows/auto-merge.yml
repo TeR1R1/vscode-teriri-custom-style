@@ -15,6 +15,11 @@ concurrency:
 
 jobs:
   validate-and-auto-merge:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      startsWith(github.head_ref, 'stitch/') &&
+      (github.event.pull_request.user.login == 'google-labs-stitch[bot]' || github.event.pull_request.user.login == 'app/google-labs-stitch')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,6 +29,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Install dependencies
         run: |
@@ -39,24 +45,16 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Build (Production)
-        run: npm run build:prod
-
       - name: Test
         run: npm test
 
-      - name: Package VSIX
+      - name: Build & Package VSIX
         run: npm run package
 
       - name: Verify VSIX
         run: npm run verify:vsix
 
       - name: Squash auto-merge Stitch PR
-        if: >-
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          !github.event.pull_request.draft &&
-          startsWith(github.head_ref, 'stitch/') &&
-          (github.event.pull_request.user.login == 'google-labs-stitch[bot]' || github.event.pull_request.user.login == 'app/google-labs-stitch')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

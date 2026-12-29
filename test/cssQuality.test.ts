@@ -31,7 +31,7 @@ const ANIMATION_KEYWORDS = new Set([
   'step-end',
 ]);
 
-/** 不允许出现在 @keyframes 中的触发布局重排的非合成层属性 */
+/** 不允许出现在 @keyframes 与非 windowTransition 模块 transition 中的布局重排属性 */
 const FORBIDDEN_KEYFRAME_REFLOW_PROPS = [
   'width',
   'height',
@@ -50,6 +50,21 @@ const FORBIDDEN_KEYFRAME_REFLOW_PROPS = [
   'padding-bottom',
   'padding-left',
 ];
+
+const FORBIDDEN_REFLOW_PROP_SET = new Set(FORBIDDEN_KEYFRAME_REFLOW_PROPS);
+
+/**
+ * 由内向外循环剥离 CSS 值中的所有函数括号调用（支持嵌套 calc(var(...)) 与含逗号的 cubic-bezier(...) / var(..., ...)）。
+ */
+function stripCssFunctionCalls(value: string): string {
+  let result = value;
+  let prev = '';
+  while (result !== prev) {
+    prev = result;
+    result = result.replace(/[a-zA-Z0-9_-]*\([^()]*\)/g, ' ');
+  }
+  return result;
+}
 
 /**
  * 剥离注释与字符串并校验括号、注释、引号配平及无非法值。
@@ -150,6 +165,7 @@ function extractKeyframesBlocks(strippedCss: string): Map<string, string> {
 
 /**
  * 提取 CSS 中所有 animation / animation-name 引用的关键帧名称。
+ * 先由内向外剥离嵌套括号函数（如 calc(var(...))、cubic-bezier(...)、var(..., ...)），再按顶层逗号拆分多动画列表。
  */
 function extractReferencedAnimations(strippedCss: string): Set<string> {
   const referenced = new Set<string>();
@@ -157,12 +173,11 @@ function extractReferencedAnimations(strippedCss: string): Set<string> {
   let match: RegExpExecArray | null;
 
   while ((match = declRegex.exec(strippedCss)) !== null) {
-    const rawValue = match[1].replace(/!important\b/g, '').trim();
-    // 逗号分隔的多组动画声明
-    for (const part of rawValue.split(',')) {
-      // 移除函数调用（如 var(...), cubic-bezier(...), steps(...)）
-      const withoutFns = part.replace(/[a-zA-Z0-9_-]+\([^()]*\)/g, ' ');
-      const tokens = withoutFns.trim().split(/\s+/).filter(Boolean);
+    const rawValue = match[1].replace(/!important\b/gi, '').trim();
+    const withoutFns = stripCssFunctionCalls(rawValue);
+    // 逗号分隔的多组动画声明（函数内部逗号已在剥离函数时清除）
+    for (const part of withoutFns.split(',')) {
+      const tokens = part.trim().split(/\s+/).filter(Boolean);
       for (const token of tokens) {
         if (/^-?\d+(\.\d+)?(ms|s)?$/.test(token)) {
           continue;
@@ -178,6 +193,103 @@ function extractReferencedAnimations(strippedCss: string): Set<string> {
   }
 
   return referenced;
+}
+
+/**
+ * 校验 CSS 中所有 var(--teriri-*) 引用均已在 :root 或 .monaco-workbench 作用域中定义。
+ */
+function assertTeririVariablesDefined(strippedCss: string, label: string): void {
+  const definedVars = new Set<string>();
+
+  // 遍历所有规则块，收集 :root 或 .monaco-workbench 作用域下声明的 --teriri-* 变量
+  let cursor = 0;
+  let segmentStart = 0;
+  const scopeStack: Array<{ isVarScope: boolean }> = [];
+
+  while (cursor < strippedCss.length) {
+    const ch = strippedCss[cursor];
+    if (ch === '{') {
+      const prelude = strippedCss.slice(segmentStart, cursor).trim();
+      const isAtRule = prelude.startsWith('@');
+      const isVarScope =
+        !isAtRule && /(?:^|[\s,+>~])(?::root|\.monaco-workbench)\b/.test(prelude);
+      scopeStack.push({ isVarScope });
+      segmentStart = cursor + 1;
+    } else if (ch === '}') {
+      const current = scopeStack.pop();
+      if (current?.isVarScope) {
+        const blockBody = strippedCss.slice(segmentStart, cursor);
+        const defRegex = /(--teriri-[a-zA-Z0-9_-]+)\s*:/g;
+        let defMatch: RegExpExecArray | null;
+        while ((defMatch = defRegex.exec(blockBody)) !== null) {
+          definedVars.add(defMatch[1]);
+        }
+      }
+      segmentStart = cursor + 1;
+    }
+    cursor += 1;
+  }
+
+  const refRegex = /var\(\s*(--teriri-[a-zA-Z0-9_-]+)/g;
+  let refMatch: RegExpExecArray | null;
+  while ((refMatch = refRegex.exec(strippedCss)) !== null) {
+    const varName = refMatch[1];
+    assert.ok(
+      definedVars.has(varName),
+      `${label}：引用了未在 :root 或 .monaco-workbench 中定义的自定义属性 ${varName}`,
+    );
+  }
+}
+
+/**
+ * 校验非 windowTransition 模块不将触发布局重排的属性写入 transition / transition-property。
+ */
+function assertTransitionsCompositorSafe(strippedCss: string, label: string): void {
+  const declRegex = /(?:^|[;{\s])transition(?:-property)?\s*:\s*([^;{}]+);/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = declRegex.exec(strippedCss)) !== null) {
+    const rawValue = match[1].replace(/!important\b/gi, '').trim();
+    const withoutFns = stripCssFunctionCalls(rawValue);
+    for (const part of withoutFns.split(',')) {
+      const tokens = part.trim().split(/\s+/).filter(Boolean);
+      for (const token of tokens) {
+        const lower = token.toLowerCase();
+        assert.ok(
+          !FORBIDDEN_REFLOW_PROP_SET.has(lower),
+          `${label}：非 windowTransition 模块不应在 transition 中使用触发重排的布局属性 "${lower}"`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * 校验在 motion.enabled = false 时不残留任何动效声明（transition / animation / animation-name / will-change），
+ * 仅允许显式置空重置规则（如 transition: none、animation: none、will-change: auto）。
+ */
+function assertNoMotionLeakWhenDisabled(strippedCss: string, label: string): void {
+  const declRegex =
+    /(?:^|[;{\s])(transition(?:-[a-z-]+)?|animation(?:-[a-z-]+)?|will-change)\s*:\s*([^;{}]+);/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = declRegex.exec(strippedCss)) !== null) {
+    const prop = match[1].toLowerCase();
+    const normalizedValue = match[2].replace(/!important\b/gi, '').trim().toLowerCase();
+
+    const isAllowedReset =
+      ((prop === 'transition' ||
+        prop === 'transition-property' ||
+        prop === 'animation' ||
+        prop === 'animation-name') &&
+        normalizedValue === 'none') ||
+      (prop === 'will-change' && normalizedValue === 'auto');
+
+    assert.ok(
+      isAllowedReset,
+      `${label}：关闭动效（motion.enabled = false）后不应残留动效声明 "${prop}: ${match[2].trim()}"`,
+    );
+  }
 }
 
 /**
@@ -217,6 +329,8 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       assert.ok(referenced.has(def), `默认配置存在未被引用的孤立 @keyframes：${def}`);
     }
     assertKeyframesCompositorSafe(defined, '默认配置');
+    assertTeririVariablesDefined(stripped, '默认配置');
+    assertTransitionsCompositorSafe(stripped, '默认配置');
   });
 
   it('全部内置预设、标签页动效风格、主题模式、光标风格及边界参数均应通过结构与关键帧门禁', () => {
@@ -275,11 +389,12 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         },
       },
       {
-        label: '静态无动效 + 彩虹光标（motion.enabled=false, cursor.style=rainbow）',
+        label: '静态无动效 + 全模块开启（motion.enabled=false, windowTransition=true, cursor.style=rainbow）',
         config: {
           ...DEFAULT_CONFIG,
           motion: { ...DEFAULT_CONFIG.motion, enabled: false },
           cursor: { ...DEFAULT_CONFIG.cursor, style: 'rainbow', glow: true },
+          modules: { ...DEFAULT_CONFIG.modules, windowTransition: true },
         },
       },
     ];
@@ -296,6 +411,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
           0,
           `${item.label} 关闭动效后不应输出任何 @keyframes（实际：${[...defined.keys()].join(', ')}）`,
         );
+        assertNoMotionLeakWhenDisabled(stripped, item.label);
       }
 
       for (const ref of referenced) {
@@ -307,11 +423,17 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         }
       }
       assertKeyframesCompositorSafe(defined, item.label);
+      assertTeririVariablesDefined(stripped, item.label);
+      if (!item.config.modules.windowTransition) {
+        assertTransitionsCompositorSafe(stripped, item.label);
+      }
     }
   });
 
-  it('单模块逐一关闭与单模块独立开启矩阵下均应满足零孤立 @keyframes 与全定义引用门禁', () => {
+  it('单模块逐一关闭与单模块独立开启矩阵（全部 15 个模块含 titleBar）均应满足完整质量门禁', () => {
     const moduleKeys = Object.keys(DEFAULT_CONFIG.modules) as Array<keyof ModuleToggleConfig>;
+    assert.equal(moduleKeys.length, 15, '应覆盖全部 15 个样式模块');
+    assert.ok(moduleKeys.includes('titleBar'), '模块矩阵应包含 titleBar 模块');
     const allModulesOff: ModuleToggleConfig = {
       ...DEFAULT_CONFIG.modules,
       glassmorphism: false,
@@ -389,16 +511,82 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         assert.ok(referenced.has(def), `${item.label} 存在未被引用的孤立 @keyframes：${def}`);
       }
       assertKeyframesCompositorSafe(defined, item.label);
+      assertTeririVariablesDefined(stripped, item.label);
+      if (!item.config.modules.windowTransition) {
+        assertTransitionsCompositorSafe(stripped, item.label);
+      }
     }
   });
 
-  it('校验辅助函数在遇到破坏性 CSS（括号失配、未定义关键帧、重排关键帧）时应准确拦截', () => {
+  it('校验辅助函数应准确解析嵌套括号多动画并拦截各类破坏性 CSS', () => {
     assert.throws(() => assertCssStructureBalanced('.a { color: red;', '缺括号'));
     assert.throws(() => assertCssStructureBalanced('.a { width: undefined; }', '含undefined'));
     assert.throws(() => assertCssStructureBalanced('.a { opacity: NaN; }', '含NaN'));
 
     const brokenKf = extractKeyframesBlocks('@keyframes badAnim { from { width: 10px; } to { width: 20px; } }');
     assert.throws(() => assertKeyframesCompositorSafe(brokenKf, '非合成层关键帧'));
+
+    // 嵌套括号函数（calc(var(...))、cubic-bezier(...)、含逗号 var(..., ...)）与多动画列表解析
+    const complexAnimCss = [
+      '.demo {',
+      '  animation: animAlpha calc(var(--teriri-dur) * 2) cubic-bezier(0.22, 1, 0.36, 1) forwards,',
+      '    animBeta var(--teriri-shorthand, fallbackToken) ease-in-out;',
+      '  animation-name: animGamma, none;',
+      '}',
+    ].join('\n');
+    const extracted = extractReferencedAnimations(complexAnimCss);
+    assert.deepEqual(extracted, new Set(['animAlpha', 'animBeta', 'animGamma']));
+
+    // var(--teriri-*) 完整性校验：已定义放行，未定义拦截
+    assert.doesNotThrow(() =>
+      assertTeririVariablesDefined(
+        ':root { --teriri-ok: 8px; } .box { border-radius: var(--teriri-ok); }',
+        '合法自定义属性',
+      ),
+    );
+    assert.throws(() =>
+      assertTeririVariablesDefined(
+        ':root { --teriri-ok: 8px; } .box { border-radius: var(--teriri-missing); }',
+        '未定义自定义属性',
+      ),
+    );
+
+    // transition 重排属性校验：纯合成层属性放行，布局重排属性拦截
+    assert.doesNotThrow(() =>
+      assertTransitionsCompositorSafe(
+        '.box { transition: transform var(--teriri-duration-fast) cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease; }',
+        '合成层过渡',
+      ),
+    );
+    assert.throws(() =>
+      assertTransitionsCompositorSafe(
+        '.box { transition: width 200ms ease, opacity 200ms ease; }',
+        '重排 transition',
+      ),
+    );
+    assert.throws(() =>
+      assertTransitionsCompositorSafe(
+        '.box { transition-property: opacity, padding-left; }',
+        '重排 transition-property',
+      ),
+    );
+
+    // motion.enabled = false 动效泄漏校验：显式 none/auto 重置放行，真实动效声明拦截
+    assert.doesNotThrow(() =>
+      assertNoMotionLeakWhenDisabled(
+        '.box { transition: none !important; animation: none; will-change: auto; }',
+        '合法动效重置',
+      ),
+    );
+    assert.throws(() =>
+      assertNoMotionLeakWhenDisabled('.box { transition: opacity 200ms ease; }', 'transition 泄漏'),
+    );
+    assert.throws(() =>
+      assertNoMotionLeakWhenDisabled('.box { animation-name: teririFadeIn; }', 'animation-name 泄漏'),
+    );
+    assert.throws(() =>
+      assertNoMotionLeakWhenDisabled('.box { will-change: transform; }', 'will-change 泄漏'),
+    );
   });
 
   it('默认配置应满足浮层包含块安全、零失效类名与命令面板高度约束质量门禁', () => {

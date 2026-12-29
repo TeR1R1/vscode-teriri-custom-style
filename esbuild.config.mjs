@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as esbuild from 'esbuild';
 
 const isWatch = process.argv.includes('--watch');
@@ -37,6 +38,10 @@ async function main() {
     await Promise.all([extCtx.watch(), uninstallCtx.watch()]);
     console.log('正在监听文件变更并自动重新构建...');
   } else {
+    if (isProduction) {
+      // 生产构建前清理 dist/，避免历史开发构建残留的 .map 等文件混入 VSIX 包
+      fs.rmSync('dist', { recursive: true, force: true });
+    }
     await Promise.all([
       esbuild.build(extensionOptions),
       esbuild.build(uninstallOptions),

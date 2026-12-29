@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
+import ts from 'typescript';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,74 +30,101 @@ function collectTsFiles(dir) {
 }
 
 /**
- * 去除字符串字面量与注释后检查源码中的禁用模式。
+ * 去除外层括号表达式，避免 (console).log() 或 (console.log)() 绕过 AST 检测。
  */
-function stripTsCommentsAndStrings(code) {
-  let result = '';
-  let inBlockComment = false;
-  let inLineComment = false;
-  let quote = null;
+function unwrapParenthesizedExpression(expr) {
+  let current = expr;
+  while (ts.isParenthesizedExpression(current)) {
+    current = current.expression;
+  }
+  return current;
+}
 
-  for (let i = 0; i < code.length; i += 1) {
-    const ch = code[i];
-    const next = code[i + 1];
-
-    if (inBlockComment) {
-      if (ch === '*' && next === '/') {
-        inBlockComment = false;
-        i += 1;
-      } else if (ch === '\n') {
-        result += '\n';
-      }
-      continue;
-    }
-
-    if (inLineComment) {
-      if (ch === '\n') {
-        inLineComment = false;
-        result += '\n';
-      }
-      continue;
-    }
-
-    if (quote) {
-      if (ch === '\\') {
-        i += 1;
-        continue;
-      }
-      if (ch === quote) {
-        quote = null;
-      } else if (ch === '\n') {
-        result += '\n';
-      }
-      continue;
-    }
-
-    if (ch === '/' && next === '*') {
-      inBlockComment = true;
-      i += 1;
-      continue;
-    }
-    if (ch === '/' && next === '/') {
-      inLineComment = true;
-      i += 1;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      quote = ch;
-      continue;
-    }
-
-    result += ch;
+/**
+ * 判断调用表达式是否为 console.log(...) 或 console['log'](...)。
+ */
+function isConsoleLogCall(node) {
+  if (!ts.isCallExpression(node)) {
+    return false;
   }
 
-  return result;
+  const callee = unwrapParenthesizedExpression(node.expression);
+
+  if (ts.isPropertyAccessExpression(callee)) {
+    const target = unwrapParenthesizedExpression(callee.expression);
+    return (
+      ts.isIdentifier(target) &&
+      target.text === 'console' &&
+      callee.name.text === 'log'
+    );
+  }
+
+  if (ts.isElementAccessExpression(callee)) {
+    const target = unwrapParenthesizedExpression(callee.expression);
+    const arg = callee.argumentExpression;
+    const isLogKey =
+      arg !== undefined &&
+      (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) &&
+      arg.text === 'log';
+    return ts.isIdentifier(target) && target.text === 'console' && isLogKey;
+  }
+
+  return false;
+}
+
+/**
+ * 基于 TypeScript Compiler API（AST）扫描单个 TypeScript 源码文本中的规范违规项。
+ *
+ * @param {string} sourceCode 源码内容
+ * @param {string} relPath 相对仓库根目录路径（使用 POSIX 斜杠）
+ * @returns {string[]} 错误描述列表
+ */
+export function lintTypeScriptSource(sourceCode, relPath) {
+  const normalizedPath = relPath.replace(/\\/g, '/');
+  const sourceFile = ts.createSourceFile(
+    normalizedPath,
+    sourceCode,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const errors = [];
+  const checkConsoleLog =
+    normalizedPath.startsWith('src/') && normalizedPath !== 'src/uninstall.ts';
+
+  function getLineNumber(node) {
+    const { line } = sourceFile.getLineAndCharacterOfPosition(
+      node.getStart(sourceFile),
+    );
+    return line + 1;
+  }
+
+  function visit(node) {
+    if (node.kind === ts.SyntaxKind.DebuggerStatement) {
+      errors.push(
+        `${normalizedPath}:${getLineNumber(node)} 禁止保留 debugger 断点语句`,
+      );
+    } else if (node.kind === ts.SyntaxKind.AnyKeyword) {
+      errors.push(
+        `${normalizedPath}:${getLineNumber(node)} 禁止使用宽泛的 any 类型断言或标注`,
+      );
+    } else if (checkConsoleLog && isConsoleLogCall(node)) {
+      errors.push(
+        `${normalizedPath}:${getLineNumber(node)} 扩展运行时代码禁止遗留 console.log`,
+      );
+    }
+
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sourceFile);
+  return errors;
 }
 
 function main() {
   const errors = [];
 
-  // 1. 检查 TypeScript 源码与测试基础规范
+  // 1. 基于 TypeScript AST 检查源码与测试基础规范
   const tsFiles = [
     ...collectTsFiles(path.join(repoRoot, 'src')),
     ...collectTsFiles(path.join(repoRoot, 'test')),
@@ -105,25 +133,7 @@ function main() {
   for (const filePath of tsFiles) {
     const relPath = path.relative(repoRoot, filePath).replace(/\\/g, '/');
     const raw = fs.readFileSync(filePath, 'utf8');
-    const cleaned = stripTsCommentsAndStrings(raw);
-    const lines = cleaned.split('\n');
-
-    lines.forEach((line, idx) => {
-      const lineNo = idx + 1;
-      if (/\bdebugger\b/.test(line)) {
-        errors.push(`${relPath}:${lineNo} 禁止保留 debugger 断点语句`);
-      }
-      if (/\bas\s+any\b|:\s*any\b/.test(line)) {
-        errors.push(`${relPath}:${lineNo} 禁止使用宽泛的 any 类型断言或标注`);
-      }
-      if (
-        relPath.startsWith('src/') &&
-        relPath !== 'src/uninstall.ts' &&
-        /\bconsole\.log\s*\(/.test(line)
-      ) {
-        errors.push(`${relPath}:${lineNo} 扩展运行时代码禁止遗留 console.log`);
-      }
-    });
+    errors.push(...lintTypeScriptSource(raw, relPath));
   }
 
   // 2. 检查仓库无遗留废弃 CSS 资产目录或旧正则加载器
@@ -161,8 +171,14 @@ function main() {
   }
 
   console.log(
-    `静态检查通过：已校验 ${tsFiles.length} 个 TypeScript 文件、零遗留废弃 CSS 资产与 package.json 配置规范。`,
+    `静态检查通过：已校验 ${tsFiles.length} 个 TypeScript 文件（AST）、零遗留废弃 CSS 资产与 package.json 配置规范。`,
   );
 }
 
-main();
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  path.resolve(process.argv[1]) === __filename;
+
+if (isDirectExecution) {
+  main();
+}
