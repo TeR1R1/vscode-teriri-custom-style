@@ -8,11 +8,20 @@ const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
 
 const REQUIRED_ENTRIES = [
+  'extension/package.json',
+  'extension/assets/icon.png',
   'extension/dist/extension.js',
   'extension/dist/uninstall.js',
 ];
 
-const FORBIDDEN_PREFIXES = ['extension/Style/', 'extension/Animate/'];
+const FORBIDDEN_PREFIX_RULES = [
+  { prefix: 'extension/Style/', reason: '遗留外置样式资产' },
+  { prefix: 'extension/Animate/', reason: '遗留外置样式资产' },
+  { prefix: 'extension/src/', reason: '未编译源码目录' },
+  { prefix: 'extension/test/', reason: '测试代码目录' },
+  { prefix: 'extension/out-test/', reason: '测试编译产物目录' },
+  { prefix: 'extension/scripts/', reason: '开发辅助脚本文件' },
+];
 
 /**
  * 纯 Node.js ZIP 中央目录解析器（跨平台，无需依赖外部 unzip 命令）。
@@ -124,16 +133,13 @@ function main() {
   }
 
   for (const name of entries.keys()) {
-    for (const prefix of FORBIDDEN_PREFIXES) {
-      if (name.startsWith(prefix)) {
-        errors.push(`包含不应打包的遗留外置样式资产：${name}`);
+    for (const rule of FORBIDDEN_PREFIX_RULES) {
+      if (name.startsWith(rule.prefix)) {
+        errors.push(`包含不应打包的${rule.reason}：${name}`);
       }
     }
     if (name.endsWith('.map')) {
       errors.push(`包含不应打包的 sourcemap 文件：${name}`);
-    }
-    if (name.startsWith('extension/scripts/')) {
-      errors.push(`包含不应打包的开发脚本文件：${name}`);
     }
   }
 

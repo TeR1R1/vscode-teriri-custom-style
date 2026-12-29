@@ -36,13 +36,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Build (Production)
-        run: npm run build:prod
-
       - name: Test
         run: npm test
 
-      - name: Package VSIX
+      - name: Build & Package VSIX
         run: npm run package
 
       - name: Verify VSIX
