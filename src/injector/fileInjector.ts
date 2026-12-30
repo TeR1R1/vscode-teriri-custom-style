@@ -141,7 +141,9 @@ function resolveOwnerId(options: FileInjectorOptions): string | undefined {
 /**
  * 将路径归一化为用于去重与归属判定的稳定键：
  * - 对磁盘上已存在的路径优先调用 `fs.realpathSync` 解析符号链接真实目标，避免软链路径与真实路径分裂；
- * - 当路径不存在或无权限访问时安全回退 `path.resolve`；
+ * - 当目标文件尚不存在或 `fs.realpathSync(filePath)` 抛错时，优先解析 `path.dirname(filePath)` 的真实路径再拼接文件名，
+ *   防止祖先目录为符号链接（如 macOS `/tmp -> /private/tmp` 或软链安装目录）时误判路径不一致；
+ * - 仅当父目录同样无法解析时安全回退至 `path.resolve`；
  * - Windows 平台统一转小写以匹配大小写不敏感文件系统。
  */
 export function normalizePathKey(
@@ -152,7 +154,12 @@ export function normalizePathKey(
   try {
     resolved = fs.realpathSync(filePath);
   } catch {
-    resolved = path.resolve(filePath);
+    try {
+      const realParentDir = fs.realpathSync(path.dirname(filePath));
+      resolved = path.join(realParentDir, path.basename(filePath));
+    } catch {
+      resolved = path.resolve(filePath);
+    }
   }
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
@@ -763,7 +770,12 @@ export async function applyCssToFile(
     normalizePathKey(backupPath, platform);
 
   const tryRemoveLegacyBackup = (): void => {
-    if (hasDistinctLegacyBackupPath && fs.existsSync(legacyBackupPath)) {
+    if (
+      hasDistinctLegacyBackupPath &&
+      fs.existsSync(legacyBackupPath) &&
+      normalizePathKey(legacyBackupPath, platform) !==
+        normalizePathKey(backupPath, platform)
+    ) {
       try {
         fs.unlinkSync(legacyBackupPath);
       } catch {
