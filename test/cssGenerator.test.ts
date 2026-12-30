@@ -145,14 +145,20 @@ describe('样式生成器（styles/generator）', () => {
       assert.match(result.css, /\.inline-rule \{ color: cyan; \}/);
       assert.equal(result.warnings.length, 0);
 
+      const missingPath = path.join(tmpDir, 'non-existent.css');
       const missingConfig = parseConfig(
         createMapConfigReader({
-          customCssPath: path.join(tmpDir, 'non-existent.css'),
+          customCssPath: missingPath,
         }),
       );
       const missingResult = generateCss(missingConfig, { assetsRoot: REPO_ROOT });
       assert.equal(missingResult.warnings.length, 1);
       assert.match(missingResult.warnings[0], /未能读取外部自定义 CSS 文件/);
+      assert.equal(
+        missingResult.warnings[0].split(missingPath).length - 1,
+        1,
+        `缺失外部 CSS 告警不应重复拼接文件路径：${missingResult.warnings[0]}`,
+      );
 
       // 相对路径应被明确拦截并输出清晰中文告警
       const relativeConfig = parseConfig(
@@ -497,12 +503,34 @@ describe('样式生成器（styles/generator）', () => {
 
     assert.match(preview.content, /仅预览，未修改 workbench\.html/);
     assert.match(preview.content, /全局开关：已启用/);
-    assert.match(preview.content, /主题适配：auto（当前探测：light）/);
+    assert.match(preview.content, /主题适配：自动适配深浅色 \(auto\)（当前探测：浅色）/);
     assert.match(preview.content, /已启用模块（14\/15）：.*毛玻璃与背景透明/);
     assert.match(preview.content, /附加样式分段（2）：光标样式、内联自定义 CSS 片段/);
     assert.match(preview.content, /告警提示：无/);
     assert.match(preview.content, /\.preview-check \{ outline: 1px solid cyan; \}/);
     assert.equal(preview.warnings.length, 0);
+
+    // 校验 auto 未传 detectedColorTheme 时无空括号，以及 dark / light 强制模式使用中文标签
+    const autoUnknownPreview = buildPreviewCssDocument(enabledConfig, {
+      assetsRoot: REPO_ROOT,
+    });
+    assert.match(
+      autoUnknownPreview.content,
+      /主题适配：自动适配深浅色 \(auto\)\n/,
+    );
+    assert.doesNotMatch(autoUnknownPreview.content, /当前探测/);
+
+    const darkPreview = buildPreviewCssDocument(
+      parseConfig(createMapConfigReader({ 'theme.mode': 'dark' })),
+      { assetsRoot: REPO_ROOT, detectedColorTheme: 'light' },
+    );
+    assert.match(darkPreview.content, /主题适配：强制深色玻璃 \(dark\)\n/);
+
+    const lightPreview = buildPreviewCssDocument(
+      parseConfig(createMapConfigReader({ 'theme.mode': 'light' })),
+      { assetsRoot: REPO_ROOT, detectedColorTheme: 'dark' },
+    );
+    assert.match(lightPreview.content, /主题适配：强制浅色玻璃 \(light\)\n/);
 
     const disabledConfig = parseConfig(createMapConfigReader({ enabled: false }));
     const disabledPreview = buildPreviewCssDocument(disabledConfig, {

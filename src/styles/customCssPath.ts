@@ -158,7 +158,7 @@ export function resolveAndValidateCustomCssPath(
         exists: false,
         readable: false,
         errorCode: 'NOT_FOUND',
-        errorMessage: `目标文件不存在（${resolvedPath}）。`,
+        errorMessage: `未能读取外部自定义 CSS 文件（${resolvedPath}）：目标文件不存在。`,
       };
     }
 

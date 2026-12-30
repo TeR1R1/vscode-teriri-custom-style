@@ -15,6 +15,7 @@ import {
   RELOAD_NOW_BUTTON,
   ReloadStrategyDispatcher,
 } from '../src/services/reloadStrategy';
+import { BUTTON_LABELS } from '../src/ui/copy';
 import {
   buildStatusBarViewModel,
   getStatusBarBackgroundToken,
@@ -448,6 +449,57 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
       webHostVm.tooltipLines.some((line) => line.includes('未探测到 workbench.html')),
       false,
     );
+
+    // 路径异常叠加 pendingReload 时必须优先展示红色 error 态，避免被黄色待重载掩盖
+    const pathErrorPendingVm = buildStatusBarViewModel({
+      config: DEFAULT_CONFIG,
+      snapshot: {
+        resolved: false,
+        isPatched: false,
+        hasBackup: false,
+        errorMessage: '未找到目标文件',
+      },
+      pendingReload: true,
+    });
+    assert.equal(pathErrorPendingVm.state, 'error');
+    assert.equal(pathErrorPendingVm.text, '$(error) Teriri 样式 · 路径异常');
+    assert.equal(
+      getStatusBarBackgroundToken(pathErrorPendingVm.state),
+      'statusBarItem.errorBackground',
+    );
+
+    // 启用注入后 pendingReload 提示“样式已写入”，禁用还原后 pendingReload 提示“样式已还原”
+    assert.ok(
+      pendingVm.tooltipLines.some((line) =>
+        line.includes('待重载（样式已写入，需重载窗口生效）'),
+      ),
+    );
+
+    const restoredPendingVm = buildStatusBarViewModel({
+      config: { ...DEFAULT_CONFIG, enabled: false },
+      snapshot: {
+        resolved: true,
+        targetPath: '/app/workbench.html',
+        source: 'appRoot',
+        isPatched: false,
+        hasBackup: false,
+      },
+      pendingReload: true,
+    });
+    assert.equal(restoredPendingVm.state, 'pendingReload');
+    assert.ok(
+      restoredPendingVm.tooltipLines.some((line) =>
+        line.includes('待重载（样式已还原，需重载窗口生效）'),
+      ),
+    );
+    assert.equal(
+      restoredPendingVm.tooltipLines.some((line) => line.includes('样式已写入')),
+      false,
+    );
+
+    // 重载按钮常量与集中词典 BUTTON_LABELS 严格一致
+    assert.equal(RELOAD_NOW_BUTTON, BUTTON_LABELS.reloadNow);
+    assert.equal(RELOAD_LATER_BUTTON, BUTTON_LABELS.reloadLater);
   });
 
   it('prompt 模式下通知未决期间不得阻塞 DebouncedTaskRunner 后续配置同步，且并发同步不重复弹窗', async () => {

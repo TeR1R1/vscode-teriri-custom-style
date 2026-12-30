@@ -252,7 +252,12 @@ describe('标准 JSON 配置档案导出与导入校验（config/profile）', ()
             settings: { workbenchHtmlPath: '/x', unknown: 1 },
           }),
         ),
-      /未包含任何可导入的有效 teririStyle 配置项/,
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /未包含任何可导入的有效 Teriri 样式 配置项/);
+        assert.doesNotMatch(err.message, /teririStyle/);
+        return true;
+      },
     );
   });
 });

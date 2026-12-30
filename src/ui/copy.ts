@@ -1,4 +1,5 @@
 import { MODULE_METADATA } from '../config/presets';
+import { COMMAND_IDS } from '../constants';
 import {
   CursorStyle,
   CustomCssWatcherStatus,
@@ -38,11 +39,39 @@ export const BUTTON_LABELS = {
   openSettings: '打开扩展设置',
   confirmReset: '确认恢复默认',
   confirmImport: '确认导入',
+  confirmOverwrite: '确认覆盖',
   reloadNow: '立即重载窗口',
   reloadLater: '稍后手动重载',
   reapplyStyle: '重新应用样式',
   ignore: '忽略',
 } as const;
+
+/** 全部扩展命令的标准中文操作名（与 package.json contributes.commands[].title 严格一致） */
+export const COMMAND_OPERATION_NAMES: Readonly<
+  Record<keyof typeof COMMAND_IDS, string>
+> = {
+  openControlPanel: '打开快捷控制面板',
+  toggleEnabled: '一键切换启用/禁用',
+  selectPreset: '切换预设方案',
+  toggleModules: '快速开关样式模块',
+  enable: '启用并应用样式',
+  disable: '禁用并还原原始样式',
+  reapply: '重新应用样式',
+  resetConfig: '恢复默认配置',
+  openSettings: '打开扩展设置',
+  previewCss: '预览当前生成的 CSS',
+  exportProfile: '导出配置档案 (JSON)',
+  importProfile: '导入配置档案 (JSON)',
+  manageCustomCss: '管理外部自定义 CSS',
+};
+
+/** 探测到的深浅色主题中文标签 */
+export const DETECTED_COLOR_THEME_LABELS: Readonly<
+  Record<'dark' | 'light', string>
+> = {
+  dark: '深色',
+  light: '浅色',
+};
 
 /** 外部自定义 CSS 监听器健康状态中文标签 */
 export const CUSTOM_CSS_WATCHER_STATUS_LABELS: Readonly<

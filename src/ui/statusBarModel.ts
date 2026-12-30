@@ -80,16 +80,22 @@ export function buildStatusBarViewModel(params: {
     state = 'unsupportedHost';
     text = formatStatusBarText('$(globe)', STATUS_LABELS.unsupportedHost);
     stateLabel = `${STATUS_LABELS.unsupportedHost}（仅支持本地桌面版编辑器）`;
+  } else if (config.enabled && !snapshot.resolved) {
+    state = 'error';
+    text = formatStatusBarText('$(error)', STATUS_LABELS.pathError);
+    stateLabel = `${STATUS_LABELS.pathError}（未探测到 workbench.html，请检查路径设置）`;
   } else if (pendingReload) {
     state = 'pendingReload';
     text = formatStatusBarText('$(refresh)', STATUS_LABELS.pendingReload);
-    stateLabel = `${STATUS_LABELS.pendingReload}（样式已写入，需重载窗口生效）`;
+    if (!config.enabled && !snapshot.isPatched) {
+      stateLabel = `${STATUS_LABELS.pendingReload}（样式已还原，需重载窗口生效）`;
+    } else if (config.enabled && snapshot.isPatched) {
+      stateLabel = `${STATUS_LABELS.pendingReload}（样式已写入，需重载窗口生效）`;
+    } else {
+      stateLabel = `${STATUS_LABELS.pendingReload}（样式变更已提交，需重载窗口生效）`;
+    }
   } else if (config.enabled) {
-    if (!snapshot.resolved) {
-      state = 'error';
-      text = formatStatusBarText('$(error)', STATUS_LABELS.pathError);
-      stateLabel = `${STATUS_LABELS.pathError}（未探测到 workbench.html，请检查路径设置）`;
-    } else if (snapshot.isPatched) {
+    if (snapshot.isPatched) {
       state = 'enabled';
       text = formatStatusBarText('$(sparkle)', STATUS_LABELS.enabled);
       stateLabel = STATUS_LABELS.enabled;

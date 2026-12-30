@@ -102,6 +102,11 @@
         "command": "teririStyle.importProfile",
         "title": "导入配置档案 (JSON)",
         "category": "Teriri 样式"
+      },
+      {
+        "command": "teririStyle.manageCustomCss",
+        "title": "管理外部自定义 CSS",
+        "category": "Teriri 样式"
       }
     ],
     "configuration": [
