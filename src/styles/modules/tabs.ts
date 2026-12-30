@@ -58,7 +58,7 @@ export function buildTabsModule(config: TeririStyleConfig): string {
     '}',
     '/* 悬停仅通过过渡切换文字颜色与光晕，不覆写 animation 避免鼠标移出后重播入场动画 */',
     '.tabs-container > .tab:hover {',
-    '  color: var(--teriri-text-glow);',
+    '  color: var(--vscode-tab-hoverForeground, var(--vscode-tab-activeForeground));',
     '  text-shadow: var(--teriri-text-shadow-active);',
     '}',
     '.tabs-container > .tab.active {',
@@ -68,8 +68,13 @@ export function buildTabsModule(config: TeririStyleConfig): string {
     '  box-shadow: inset 0 -6px 16px -16px var(--tab-border-bottom-color);',
     '}',
     '.tabs-container > .tab.active:hover {',
-    '  color: var(--teriri-text-glow);',
+    '  color: var(--vscode-tab-activeForeground);',
     '  text-shadow: var(--teriri-text-shadow-active);',
+    '}',
+    '/* 高对比度主题下关闭活动标签页内阴影，保留原生高对比度边框 */',
+    '.monaco-workbench.hc-black .tabs-container > .tab.active,',
+    '.monaco-workbench.hc-light .tabs-container > .tab.active {',
+    '  box-shadow: none;',
     '}',
   ];
 

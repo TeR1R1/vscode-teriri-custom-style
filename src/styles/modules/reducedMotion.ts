@@ -76,7 +76,7 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
   if (modules.menus) {
     selectors.push(
       '.monaco-menu-container',
-      '.context-view.monaco-component:not(:has(.monaco-menu-container, .monaco-hover, .action-widget))',
+      '.context-view.monaco-component:not(:has(.monaco-menu-container, .monaco-hover, .action-widget, .monaco-inputbox-message))',
       '.action-widget',
     );
   }

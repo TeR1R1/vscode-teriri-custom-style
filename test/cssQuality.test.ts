@@ -620,9 +620,26 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     assert.ok(quickInputMatch, '应包含 div.quick-input-widget 静态规则');
     assert.match(quickInputMatch[1], /max-height:\s*calc\(/);
 
-    // 标题栏模块严禁覆写 -webkit-app-region 拖拽语义或窗口控制按钮热区
+    // 标题栏模块严禁覆写 -webkit-app-region 拖拽语义或窗口控制按钮热区，且本体不得建立包含块或施加 overflow: hidden / z-index
     assert.doesNotMatch(css, /-webkit-app-region\s*:/);
     assert.doesNotMatch(css, /\.window-controls-container\b/);
+
+    const titleBarMatch = css.match(/\.part\.titlebar \{\n([\s\S]*?)\n\}/);
+    assert.ok(titleBarMatch, '应包含 .part.titlebar 静态规则');
+    assert.doesNotMatch(titleBarMatch[1], /backdrop-filter/);
+    assert.doesNotMatch(titleBarMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+    assert.doesNotMatch(titleBarMatch[1], /overflow:\s*hidden/);
+    assert.doesNotMatch(titleBarMatch[1], /\bz-index\s*:/);
+
+    // 标题栏菜单按钮悬停态严禁施加 transform 等包含块建立属性
+    assert.doesNotMatch(css, /\.part\.titlebar \.menubar-menu-button:hover\b/);
+
+    // 二级/三级子菜单容器本体不得直接声明 backdrop-filter、background-color 或建立包含块属性
+    const submenuMatch = css.match(/\.action-item \.monaco-submenu \{\n([\s\S]*?)\n\}/);
+    assert.ok(submenuMatch, '应包含 .action-item .monaco-submenu 静态规则');
+    assert.doesNotMatch(submenuMatch[1], /backdrop-filter/);
+    assert.doesNotMatch(submenuMatch[1], /background-color/);
+    assert.doesNotMatch(submenuMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
 
     // 代码操作浮层不得施加 overflow: hidden 裁切子项
     const actionWidgetMatch = css.match(/\.action-widget \{\n([\s\S]*?)\n\}/);

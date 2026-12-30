@@ -113,11 +113,16 @@ describe('样式生成器（styles/generator）', () => {
     const result = generateCss(config, { assetsRoot: REPO_ROOT });
 
     assert.match(result.css, /--teriri-duration-base:\s*200ms;/);
+    assert.match(result.css, /--teriri-cursor-color:\s*#ff3399;/);
     assert.match(result.css, /animation:\s*openTab2 var\(--teriri-duration-base\)/);
     assert.match(result.css, /width:\s*4px !important;/);
-    assert.match(result.css, /background:\s*#ff3399 !important;/);
+    assert.match(result.css, /background:\s*var\(--teriri-cursor-color\) !important;/);
     assert.doesNotMatch(result.css, /div\.cursor::after/);
-    assert.match(result.css, /font-family:\s*"HarmonyOS Sans SC", sans-serif;/);
+    assert.match(
+      result.css,
+      /\.monaco-workbench, \.monaco-workbench\.mac, \.monaco-workbench\.windows, \.monaco-workbench\.linux \{\n  font-family: "HarmonyOS Sans SC", sans-serif;\n\}/,
+    );
+    assert.doesNotMatch(result.css, /\.monaco-editor[^{]*\{[^}]*font-family:/);
     assert.doesNotMatch(result.css, /\.monaco-workbench\.vs-dark,/);
   });
 
@@ -218,7 +223,8 @@ describe('样式生成器（styles/generator）', () => {
     const result = generateCss(maliciousConfig, { assetsRoot: REPO_ROOT });
     assert.doesNotMatch(result.css, /body\s*\{\s*display:\s*none/);
     assert.doesNotMatch(result.css, /<\/style/i);
-    assert.match(result.css, /background:\s*#00e5ff !important;/);
+    assert.match(result.css, /--teriri-cursor-color:\s*#00e5ff;/);
+    assert.match(result.css, /background:\s*var\(--teriri-cursor-color\) !important;/);
     assert.match(result.css, /span\.mtk8 \{/);
     // 非法 hoverFontFamily 清洗后回退为空字符串，不输出硬编码字体
     assert.doesNotMatch(result.css, /JetBrains Mono/);
@@ -345,8 +351,9 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(lightResult.css, /--teriri-text-shadow-active:\s*none;/);
   });
 
-  it('.monaco-workbench 作用域应在 auto/dark/light 三种模式下同步重声明内部复合变量，且 :root 保留扩展令牌', () => {
+  it('.monaco-workbench 作用域应在 auto/dark/light 三种模式下同步重声明内部复合变量（含 --teriri-backdrop），且 :root 保留扩展令牌', () => {
     const compositeVars = [
+      '--teriri-backdrop:',
       '--teriri-backdrop-soft:',
       '--teriri-backdrop-strong:',
       '--teriri-backdrop-elevated:',
@@ -368,7 +375,6 @@ describe('样式生成器（styles/generator）', () => {
       const workbenchBlockMatch = result.css.match(/\.monaco-workbench \{\n([\s\S]*?)\n\}/);
       assert.ok(workbenchBlockMatch, `theme.mode=${mode} 应包含 .monaco-workbench 复合变量块`);
       const blockBody = workbenchBlockMatch[1];
-      assert.doesNotMatch(blockBody, /--teriri-backdrop:/);
       for (const variableName of compositeVars) {
         assert.ok(
           blockBody.includes(variableName),
@@ -395,7 +401,7 @@ describe('样式生成器（styles/generator）', () => {
       /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-text-shadow-active:\s*none;/,
     );
 
-    // 主动开启 cursor.glow 时收敛光晕强度并在高对比度主题中隐藏
+    // 主动开启 cursor.glow 时收敛光晕强度并通过非高对比度作用域彻底隔离高对比度主题
     const glowConfig = parseConfig(
       createMapConfigReader({
         'cursor.style': 'rainbow',
@@ -405,19 +411,23 @@ describe('样式生成器（styles/generator）', () => {
     );
     const glowResult = generateCss(glowConfig, { assetsRoot: REPO_ROOT });
     assert.match(glowResult.css, /teririRainbowCursor/);
-    assert.match(glowResult.css, /div\.cursor::after/);
-    assert.doesNotMatch(glowResult.css, /brightness\(180%\)/);
     assert.match(
       glowResult.css,
-      /\.monaco-workbench\.hc-black div\.cursor::after,\n\.monaco-workbench\.hc-light div\.cursor::after \{\n  display: none !important;\n\}/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{/,
     );
+    assert.doesNotMatch(glowResult.css, /brightness\(180%\)/);
 
     // auto / dark / light 三种模式下均同时输出 hc-black 与 hc-light 完整无障碍防护块
     for (const mode of ['auto', 'dark', 'light'] as const) {
       const modeConfig = parseConfig(createMapConfigReader({ 'theme.mode': mode }));
       const modeResult = generateCss(modeConfig, { assetsRoot: REPO_ROOT });
 
-      for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
+      const hcSpecs: Array<{ selector: string; expectedTextGlowFallback: string }> = [
+        { selector: '\\.monaco-workbench\\.hc-black', expectedTextGlowFallback: '#ffffff' },
+        { selector: '\\.monaco-workbench\\.hc-light', expectedTextGlowFallback: '#000000' },
+      ];
+
+      for (const { selector, expectedTextGlowFallback } of hcSpecs) {
         const blockMatch = modeResult.css.match(
           new RegExp(`^${selector} \\{\\n([\\s\\S]*?)\\n\\}`, 'm'),
         );
@@ -427,9 +437,17 @@ describe('样式生成器（styles/generator）', () => {
         assert.match(body, /--teriri-blur:\s*0px;/);
         assert.match(body, /--teriri-brightness:\s*100%;/);
         assert.match(body, /--teriri-saturate:\s*100%;/);
-        assert.doesNotMatch(body, /--teriri-backdrop:/);
+        assert.match(body, /--teriri-backdrop:\s*none;/);
         assert.match(body, /--teriri-backdrop-soft:\s*none;/);
         assert.match(body, /--teriri-backdrop-strong:\s*none;/);
+        assert.match(body, /--teriri-shadow-color:\s*transparent;/);
+        assert.match(body, /--teriri-overlay-bg:\s*transparent;/);
+        assert.match(
+          body,
+          new RegExp(
+            `--teriri-text-glow:\\s*var\\(--vscode-editorLineNumber-activeForeground, ${expectedTextGlowFallback}\\);`,
+          ),
+        );
         assert.match(body, /--teriri-overlay-shadow-elevated:\s*none;/);
         assert.match(body, /--teriri-overlay-shadow-subtle:\s*none;/);
         assert.match(body, /--teriri-text-shadow-active:\s*none;/);
@@ -721,11 +739,11 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(css, /\.monaco-hover:not\(\.hidden\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/);
     assert.match(
       css,
-      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget\)\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
     );
     assert.match(
       css,
-      /\.action-item \.monaco-submenu \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+      /\.monaco-submenu\.monaco-menu-container::before \{[^}]*background-color:\s*var\(--teriri-submenu-bg\);[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
     );
 
     // 消除分数圆角 calc(var(--teriri-radius) * 0.67) 并仅在面板外缘施加头部圆角
@@ -764,10 +782,10 @@ describe('样式生成器（styles/generator）', () => {
       /\.monaco-workbench:has\(> div\.quick-input-widget:not\(\[style\*="display: none"\]\)\)::before \{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*pointer-events:\s*none;[^}]*z-index:\s*2500;/,
     );
 
-    // 上下文视图与菜单/悬浮框/代码操作菜单单层宿主分离，且 .monaco-menu-container 动画不含 forwards
+    // 上下文视图与菜单/悬浮框/代码操作菜单/输入框校验气泡单层宿主分离，且 .monaco-menu-container 动画不含 forwards
     assert.match(
       css,
-      /\.context-view\.monaco-component:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget\) \{[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
+      /\.context-view\.monaco-component:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\) \{[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
     );
     assert.match(
       css,
@@ -838,15 +856,15 @@ describe('样式生成器（styles/generator）', () => {
       /\.part\.activitybar\.bottom,\n\.part\.sidebar > \.footer\.header-or-footer > \.composite-bar-container,\n\.part\.sidebar > \.footer\.header-or-footer > \.global-activity \{[^}]*border-top:/,
     );
 
-    // 光标宽度仅限定于线形光标容器，不匹配通用 div.cursor.monaco-mouse-cursor-text，且彩虹动画隔离在 ::before
+    // 光标宽度仅限定于非高对比度主题的线形光标容器，不匹配通用 div.cursor.monaco-mouse-cursor-text，且彩虹动画隔离在 ::before
     assert.match(
       css,
-      /\.monaco-editor \.cursors-layer\.cursor-line-style > div\.cursor\.monaco-mouse-cursor-text,\n\.monaco-editor \.cursors-layer\.cursor-line-thin-style > div\.cursor\.monaco-mouse-cursor-text \{\n  width: 3px !important;\n\}/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer\.cursor-line-style > div\.cursor\.monaco-mouse-cursor-text,\n\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer\.cursor-line-thin-style > div\.cursor\.monaco-mouse-cursor-text \{\n  width: 3px !important;\n\}/,
     );
     assert.doesNotMatch(css, /^div\.cursor\.monaco-mouse-cursor-text \{/m);
     assert.match(
       css,
-      /\.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*animation:\s*teririRainbowCursor/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*animation:\s*teririRainbowCursor/,
     );
     assert.doesNotMatch(css, /^div\.cursor \{[^}]*animation:/m);
   });
@@ -950,18 +968,18 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(css, /teririFadeLightIn/);
     assert.doesNotMatch(css, /div\.ibwrapper/);
 
-    // 2. 悬浮框与代码操作菜单单层毛玻璃隔离（外层 .context-view 排除 .monaco-hover 与 .action-widget）
+    // 2. 悬浮框、代码操作菜单与输入框校验气泡单层毛玻璃隔离（外层 .context-view 统一排除四类内部宿主）
     assert.match(
       css,
-      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget\)\) \{/,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\) \{/,
     );
     assert.match(
       css,
-      /\.context-view\.monaco-component:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget\) \{[^}]*background-color:\s*transparent !important;[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
+      /\.context-view\.monaco-component:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\) \{[^}]*background-color:\s*transparent !important;[^}]*backdrop-filter:\s*none;[^}]*border:\s*none;[^}]*box-shadow:\s*none;/,
     );
     assert.match(
       css,
-      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget\)\)\.bottom\.left\[style\*="left"\],/,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\):is\(\.top\.left, \.top\.right, \.bottom\.left, \.bottom\.right\)\[style\*="left"\],/,
     );
 
     // 3. 副侧边栏模糊策略对齐底部面板：整块容器无 backdrop-filter，仅标题栏施加柔和毛玻璃与半透明背景
@@ -1110,7 +1128,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(richReduced[0], /span\.monaco-icon-name-container::after/);
     assert.match(
       richReduced[0],
-      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget\)\)/,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\)/,
     );
     assert.doesNotMatch(richReduced[0], /div\.ibwrapper/);
     assert.doesNotMatch(richReduced[0], /\.part\.auxiliarybar \.pane-header/);
@@ -1333,9 +1351,13 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(menuBeforeBlock[1], /background-color:\s*var\(--teriri-surface-bg\);/);
     assert.match(menuBeforeBlock[1], /backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
 
+    const submenuBlock = css.match(/\.action-item \.monaco-submenu \{\n([\s\S]*?)\n\}/);
+    assert.ok(submenuBlock, '应存在 .action-item .monaco-submenu 样式块');
+    assert.doesNotMatch(submenuBlock[1], /backdrop-filter/);
+    assert.doesNotMatch(submenuBlock[1], /background-color/);
     assert.match(
       css,
-      /\.action-item \.monaco-submenu \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+      /\.monaco-submenu\.monaco-menu-container::before \{\n  background-color: var\(--teriri-submenu-bg\);\n  backdrop-filter: var\(--teriri-backdrop-subtle\);\n\}/,
     );
 
     // 3. 弹窗通知内部列表结构透明重置（与通知中心对称，无广谱 div 透明选择器）
@@ -1372,13 +1394,35 @@ describe('样式生成器（styles/generator）', () => {
     const defaultResult = generateCss(parseConfig(createMapConfigReader({})));
     assert.ok(defaultResult.enabledModules.includes('titleBar'));
 
-    // 1. 覆盖标题栏核心区域且引用 --teriri-titlebar-bg，不修改 -webkit-app-region 或窗口按钮热区
+    // 1. 标题栏毛玻璃下沉至 ::before 伪元素且引用 --teriri-titlebar-bg，不修改 -webkit-app-region、z-index、overflow 或窗口按钮热区
     assert.match(defaultResult.css, /--teriri-titlebar-bg:\s*color-mix\(in srgb, var\(--vscode-titleBar-activeBackground,/);
+    const titleBarRootMatch = defaultResult.css.match(/\.part\.titlebar \{\n([\s\S]*?)\n\}/);
+    assert.ok(titleBarRootMatch, '应存在 .part.titlebar 样式块');
+    assert.match(titleBarRootMatch[1], /background-color:\s*transparent !important;/);
+    assert.match(titleBarRootMatch[1], /border-bottom:\s*1px solid var\(--teriri-border-color\);/);
+    assert.doesNotMatch(titleBarRootMatch[1], /backdrop-filter/);
+    assert.doesNotMatch(titleBarRootMatch[1], /\bz-index\s*:/);
+    assert.doesNotMatch(titleBarRootMatch[1], /overflow:\s*hidden/);
+
+    const titleBarBeforeMatch = defaultResult.css.match(/\.part\.titlebar::before \{\n([\s\S]*?)\n\}/);
+    assert.ok(titleBarBeforeMatch, '应由 .part.titlebar::before 承载毛玻璃');
+    assert.match(titleBarBeforeMatch[1], /content:\s*"";/);
+    assert.match(titleBarBeforeMatch[1], /position:\s*absolute;/);
+    assert.match(titleBarBeforeMatch[1], /inset:\s*0;/);
+    assert.match(titleBarBeforeMatch[1], /z-index:\s*-1;/);
+    assert.match(titleBarBeforeMatch[1], /pointer-events:\s*none;/);
     assert.match(
-      defaultResult.css,
-      /\.part\.titlebar \{[^}]*background-color:\s*var\(--teriri-titlebar-bg, var\(--teriri-chrome-bg\)\) !important;[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);[^}]*border-bottom:\s*1px solid var\(--teriri-border-color\);/,
+      titleBarBeforeMatch[1],
+      /background-color:\s*var\(--teriri-titlebar-bg, var\(--teriri-chrome-bg\)\);/,
     );
-    assert.match(defaultResult.css, /\.part\.titlebar \.menubar-menu-button \{/);
+    assert.match(titleBarBeforeMatch[1], /backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/);
+
+    const menubarBtnMatch = defaultResult.css.match(
+      /\.part\.titlebar \.menubar-menu-button \{\n([\s\S]*?)\n\}/,
+    );
+    assert.ok(menubarBtnMatch, '应存在 .part.titlebar .menubar-menu-button 样式块');
+    assert.doesNotMatch(menubarBtnMatch[1], /\btransform\b/);
+    assert.doesNotMatch(defaultResult.css, /\.part\.titlebar \.menubar-menu-button:hover\b/);
     assert.match(defaultResult.css, /\.part\.titlebar \.layout-controls-container \.action-label \{/);
     assert.match(
       defaultResult.css,
@@ -1446,7 +1490,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(reducedBlock[0], /\.monaco-editor \.inline-chat-widget/);
   });
 
-  it('block-outline 空心框光标在 solid 与 rainbow 模式下应保持透明底色仅着色边框，且光晕伪元素不遮挡光标内字符', () => {
+  it('block-outline 空心框光标在 solid 与 rainbow 模式下应保持透明底色仅着色边框，保留多光标原生绝对定位且全量隔离高对比度主题', () => {
     // 1. solid 模式（含光晕）
     const solidResult = generateCss(
       parseConfig(
@@ -1458,17 +1502,25 @@ describe('样式生成器（styles/generator）', () => {
       ),
     );
     assert.doesNotMatch(solidResult.css, /^div\.cursor \{/m);
-    assert.match(
-      solidResult.css,
-      /\.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor \{[^}]*background:\s*#ff66cc !important;/,
+    assert.match(solidResult.css, /--teriri-cursor-color:\s*#ff66cc;/);
+    const solidCursorBlock = solidResult.css.match(
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor \{\n([\s\S]*?)\n\}/,
     );
-    assert.match(
-      solidResult.css,
-      /\.monaco-editor \.cursors-layer\.cursor-block-outline-style > div\.cursor \{[^}]*background:\s*transparent !important;[^}]*border-color:\s*#ff66cc !important;/,
+    assert.ok(solidCursorBlock, '应包含非高对比度作用域下的 solid 实心光标规则');
+    assert.match(solidCursorBlock[1], /background:\s*var\(--teriri-cursor-color\) !important;/);
+    assert.doesNotMatch(solidCursorBlock[1], /position:\s*relative/);
+
+    const solidOutlineBlock = solidResult.css.match(
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer\.cursor-block-outline-style > div\.cursor \{\n([\s\S]*?)\n\}/,
     );
+    assert.ok(solidOutlineBlock, '应包含非高对比度作用域下的 solid 空心框光标规则');
+    assert.match(solidOutlineBlock[1], /background:\s*transparent !important;/);
+    assert.match(solidOutlineBlock[1], /border-color:\s*var\(--teriri-cursor-color\) !important;/);
+    assert.doesNotMatch(solidOutlineBlock[1], /position:\s*relative/);
+
     assert.match(
       solidResult.css,
-      /div\.cursor::after \{[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*0 0 6px #ff66cc;[^}]*z-index:\s*-1;/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*0 0 6px var\(--teriri-cursor-color\);[^}]*z-index:\s*-1;/,
     );
 
     // 2. rainbow 模式（含光晕与动效）
@@ -1481,21 +1533,116 @@ describe('样式生成器（styles/generator）', () => {
       ),
     );
     assert.doesNotMatch(rainbowResult.css, /^div\.cursor \{/m);
+    const rainbowCursorBlock = rainbowResult.css.match(
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor \{\n([\s\S]*?)\n\}/,
+    );
+    assert.ok(rainbowCursorBlock, '应包含非高对比度作用域下的 rainbow 光标规则');
+    assert.match(rainbowCursorBlock[1], /background:\s*linear-gradient\(/);
+    assert.doesNotMatch(rainbowCursorBlock[1], /position:\s*relative/);
+
+    const rainbowOutlineBlock = rainbowResult.css.match(
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer\.cursor-block-outline-style > div\.cursor \{\n([\s\S]*?)\n\}/,
+    );
+    assert.ok(rainbowOutlineBlock, '应包含非高对比度作用域下的 rainbow 空心框光标规则');
+    assert.match(rainbowOutlineBlock[1], /background:\s*transparent !important;/);
+    assert.match(rainbowOutlineBlock[1], /border-color:\s*#00e5ff !important;/);
+    assert.doesNotMatch(rainbowOutlineBlock[1], /position:\s*relative/);
+
     assert.match(
       rainbowResult.css,
-      /\.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor \{[^}]*background:\s*linear-gradient\(/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*position:\s*absolute;/,
     );
     assert.match(
       rainbowResult.css,
-      /\.monaco-editor \.cursors-layer\.cursor-block-outline-style > div\.cursor \{[^}]*background:\s*transparent !important;[^}]*border-color:\s*#00e5ff !important;/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer\.cursor-block-outline-style > div\.cursor::before \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*border:\s*1px solid #ff00ff;/,
     );
     assert.match(
       rainbowResult.css,
-      /\.monaco-editor \.cursors-layer\.cursor-block-outline-style > div\.cursor::before \{[^}]*background:\s*transparent !important;[^}]*border:\s*1px solid #ff00ff;/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*0 0 6px rgba\(0, 229, 255, 0\.75\);/,
+    );
+  });
+
+  it('主题自适应光标令牌、标签页语义悬停前景色与高对比度阴影关闭应全面生效', () => {
+    // 1. 默认配置（auto 模式）：:root 与 .vs-dark 输出 #00e5ff，.vs 输出高对比度深青色 #006d77
+    const defaultResult = generateCss(parseConfig(createMapConfigReader({})));
+    const rootBlock = defaultResult.css.match(/:root \{\n([\s\S]*?)\n\}/);
+    assert.ok(rootBlock);
+    assert.match(rootBlock[1], /--teriri-cursor-color:\s*#00e5ff;/);
+    assert.match(
+      defaultResult.css,
+      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-cursor-color:\s*#006d77;/,
     );
     assert.match(
-      rainbowResult.css,
-      /div\.cursor::after \{[^}]*background:\s*transparent !important;/,
+      defaultResult.css,
+      /\.monaco-workbench\.vs-dark, \.monaco-workbench\.hc-black \{[\s\S]*?--teriri-cursor-color:\s*#00e5ff;/,
+    );
+
+    // 2. 大写默认值 #00E5FF 与浅色主题（theme.mode='light' 及 auto 探测浅色）均自动输出 #006d77
+    const lightModeResult = generateCss(
+      parseConfig(
+        createMapConfigReader({
+          'theme.mode': 'light',
+          'cursor.color': '#00E5FF',
+        }),
+      ),
+    );
+    const lightRootBlock = lightModeResult.css.match(/:root \{\n([\s\S]*?)\n\}/);
+    assert.ok(lightRootBlock);
+    assert.match(lightRootBlock[1], /--teriri-cursor-color:\s*#006d77;/);
+
+    const detectedLightResult = generateCss(parseConfig(createMapConfigReader({})), {
+      detectedColorTheme: 'light',
+    });
+    const detectedLightRoot = detectedLightResult.css.match(/:root \{\n([\s\S]*?)\n\}/);
+    assert.ok(detectedLightRoot);
+    assert.match(detectedLightRoot[1], /--teriri-cursor-color:\s*#006d77;/);
+
+    // 3. 用户自定义合法光标色在深浅色作用域均保留用户值
+    const customColorResult = generateCss(
+      parseConfig(createMapConfigReader({ 'cursor.color': '#ff3399' })),
+    );
+    assert.match(
+      customColorResult.css,
+      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-cursor-color:\s*#ff3399;/,
+    );
+    assert.match(
+      customColorResult.css,
+      /\.monaco-workbench\.vs-dark, \.monaco-workbench\.hc-black \{[\s\S]*?--teriri-cursor-color:\s*#ff3399;/,
+    );
+
+    // 4. 标签页悬停使用标签页语义变量（不再复用 --teriri-text-glow），并在高对比度下关闭 .tab.active 内阴影
+    const tabHoverBlock = defaultResult.css.match(/\.tabs-container > \.tab:hover \{\n([\s\S]*?)\n\}/);
+    assert.ok(tabHoverBlock);
+    assert.match(
+      tabHoverBlock[1],
+      /color:\s*var\(--vscode-tab-hoverForeground, var\(--vscode-tab-activeForeground\)\);/,
+    );
+    assert.doesNotMatch(tabHoverBlock[1], /--teriri-text-glow/);
+
+    const tabActiveHoverBlock = defaultResult.css.match(
+      /\.tabs-container > \.tab\.active:hover \{\n([\s\S]*?)\n\}/,
+    );
+    assert.ok(tabActiveHoverBlock);
+    assert.match(tabActiveHoverBlock[1], /color:\s*var\(--vscode-tab-activeForeground\);/);
+    assert.doesNotMatch(tabActiveHoverBlock[1], /--teriri-text-glow/);
+
+    assert.match(
+      defaultResult.css,
+      /\.monaco-workbench\.hc-black \.tabs-container > \.tab\.active,\n\.monaco-workbench\.hc-light \.tabs-container > \.tab\.active \{\n  box-shadow: none;\n\}/,
+    );
+  });
+
+  it('上下文浮层入场动画应覆盖全部四个翻转锚点且与减弱动态效果一致排除 .monaco-inputbox-message', () => {
+    const { css } = generateCss(parseConfig(createMapConfigReader({})));
+    assert.match(
+      css,
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\):is\(\.top\.left, \.top\.right, \.bottom\.left, \.bottom\.right\)\[style\*="left"\],\n\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\):is\(\.top\.left, \.top\.right, \.bottom\.left, \.bottom\.right\)\[style\*="top"\] \{\n  animation: teririFadeBigIn var\(--teriri-duration-quick\) var\(--teriri-easing\);\n\}/,
+    );
+    const reducedBlock = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/);
+    assert.ok(reducedBlock);
+    assert.match(
+      reducedBlock[0],
+      /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\)/,
     );
   });
 });
