@@ -55,6 +55,24 @@ const FORBIDDEN_KEYFRAME_REFLOW_PROPS = [
   'padding-left',
 ];
 
+/** 不允许出现在 @keyframes 中的主线程重绘（Paint）属性 */
+const FORBIDDEN_KEYFRAME_PAINT_PROPS = [
+  'box-shadow',
+  'text-shadow',
+  'color',
+  'background',
+  'background-color',
+  'border',
+  'border-color',
+  'outline',
+  'outline-color',
+];
+
+const FORBIDDEN_KEYFRAME_PROPS = [
+  ...FORBIDDEN_KEYFRAME_REFLOW_PROPS,
+  ...FORBIDDEN_KEYFRAME_PAINT_PROPS,
+];
+
 /** 不允许出现在非 windowTransition 模块 transition 中的主线程重绘属性 */
 const FORBIDDEN_TRANSITION_PAINT_PROPS = [
   'color',
@@ -68,6 +86,87 @@ const FORBIDDEN_TRANSITION_PROP_SET = new Set([
   ...FORBIDDEN_KEYFRAME_REFLOW_PROPS,
   ...FORBIDDEN_TRANSITION_PAINT_PROPS,
 ]);
+
+/**
+ * 规范化 CSS 选择器中的空白字符（折叠连续空白并清除括号内侧多余空格），便于跨模块精确比对。
+ */
+function normalizeCssSelector(selector: string): string {
+  return selector
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')')
+    .trim();
+}
+
+/**
+ * 按顶层逗号拆分选择器列表（忽略圆括号与方括号内部的逗号），并对每个选择器做空白规范化。
+ */
+function splitTopLevelSelectors(prelude: string): string[] {
+  const selectors: string[] = [];
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let start = 0;
+
+  for (let i = 0; i < prelude.length; i += 1) {
+    const ch = prelude[i];
+    if (ch === '(') {
+      parenDepth += 1;
+    } else if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1);
+    } else if (ch === '[') {
+      bracketDepth += 1;
+    } else if (ch === ']') {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+    } else if (ch === ',' && parenDepth === 0 && bracketDepth === 0) {
+      const normalized = normalizeCssSelector(prelude.slice(start, i));
+      if (normalized) {
+        selectors.push(normalized);
+      }
+      start = i + 1;
+    }
+  }
+
+  const tail = normalizeCssSelector(prelude.slice(start));
+  if (tail) {
+    selectors.push(tail);
+  }
+  return selectors;
+}
+
+/**
+ * 提取 CSS 中所有匹配指定顶层选择器的规则块体（遍历全部匹配块，避免仅检查首个规则块）。
+ */
+function extractTopLevelRuleBodies(
+  strippedCss: string,
+  targetSelector: string,
+): string[] {
+  const normalizedTarget = normalizeCssSelector(targetSelector);
+  const bodies: string[] = [];
+  let cursor = 0;
+  let segmentStart = 0;
+  const stack: Array<{ prelude: string; bodyStart: number }> = [];
+
+  while (cursor < strippedCss.length) {
+    const ch = strippedCss[cursor];
+    if (ch === '{') {
+      const prelude = strippedCss.slice(segmentStart, cursor).trim();
+      stack.push({ prelude, bodyStart: cursor + 1 });
+      segmentStart = cursor + 1;
+    } else if (ch === '}') {
+      const current = stack.pop();
+      if (current && stack.length === 0 && !current.prelude.startsWith('@')) {
+        const selectors = splitTopLevelSelectors(current.prelude);
+        if (selectors.includes(normalizedTarget)) {
+          bodies.push(strippedCss.slice(current.bodyStart, cursor));
+        }
+      }
+      segmentStart = cursor + 1;
+    }
+    cursor += 1;
+  }
+
+  return bodies;
+}
 
 /**
  * 由内向外循环剥离 CSS 值中的所有函数括号调用（支持嵌套 calc(var(...)) 与含逗号的 cubic-bezier(...) / var(..., ...)）。
@@ -185,7 +284,7 @@ function extractKeyframesBlocks(strippedCss: string): Map<string, string> {
  */
 function extractReferencedAnimations(strippedCss: string): Set<string> {
   const referenced = new Set<string>();
-  const declRegex = /\banimation(?:-name)?\s*:\s*([^;{}]+);/g;
+  const declRegex = /\banimation(?:-name)?\s*:\s*([^;{}]+)(?=[;}]|$)/g;
   let match: RegExpExecArray | null;
 
   while ((match = declRegex.exec(strippedCss)) !== null) {
@@ -212,12 +311,12 @@ function extractReferencedAnimations(strippedCss: string): Set<string> {
 }
 
 /**
- * 校验 CSS 中所有 var(--teriri-*) 引用均已在 :root 或 .monaco-workbench 作用域中定义。
+ * 校验 CSS 中所有 var(--teriri-*) 引用均已在顶层精确 :root 或 .monaco-workbench 作用域中定义。
  */
 function assertTeririVariablesDefined(strippedCss: string, label: string): void {
   const definedVars = new Set<string>();
 
-  // 遍历所有规则块，收集 :root 或 .monaco-workbench 作用域下声明的 --teriri-* 变量
+  // 遍历所有顶层规则块，仅收集精确 :root 或 .monaco-workbench 作用域下声明的 --teriri-* 变量
   let cursor = 0;
   let segmentStart = 0;
   const scopeStack: Array<{ isVarScope: boolean }> = [];
@@ -227,8 +326,13 @@ function assertTeririVariablesDefined(strippedCss: string, label: string): void 
     if (ch === '{') {
       const prelude = strippedCss.slice(segmentStart, cursor).trim();
       const isAtRule = prelude.startsWith('@');
+      const isTopLevel = scopeStack.length === 0;
       const isVarScope =
-        !isAtRule && /(?:^|[\s,+>~])(?::root|\.monaco-workbench)\b/.test(prelude);
+        isTopLevel &&
+        !isAtRule &&
+        splitTopLevelSelectors(prelude).some(
+          (selector) => selector === ':root' || selector === '.monaco-workbench',
+        );
       scopeStack.push({ isVarScope });
       segmentStart = cursor + 1;
     } else if (ch === '}') {
@@ -261,7 +365,7 @@ function assertTeririVariablesDefined(strippedCss: string, label: string): void 
  * 校验非 windowTransition 模块不将触发布局重排或主线程重绘的属性写入 transition / transition-property。
  */
 function assertTransitionsCompositorSafe(strippedCss: string, label: string): void {
-  const declRegex = /(?:^|[;{\s])transition(?:-property)?\s*:\s*([^;{}]+);/gi;
+  const declRegex = /(?:^|[;{\s])transition(?:-property)?\s*:\s*([^;{}]+)(?=[;}]|$)/gi;
   let match: RegExpExecArray | null;
 
   while ((match = declRegex.exec(strippedCss)) !== null) {
@@ -301,7 +405,7 @@ function assertKeyframesPrefixedWithTeriri(
  */
 function assertNoMotionLeakWhenDisabled(strippedCss: string, label: string): void {
   const declRegex =
-    /(?:^|[;{\s])(transition(?:-[a-z-]+)?|animation(?:-[a-z-]+)?|will-change)\s*:\s*([^;{}]+);/gi;
+    /(?:^|[;{\s])(transition(?:-[a-z-]+)?|animation(?:-[a-z-]+)?|will-change)\s*:\s*([^;{}]+)(?=[;}]|$)/gi;
   let match: RegExpExecArray | null;
 
   while ((match = declRegex.exec(strippedCss)) !== null) {
@@ -324,14 +428,14 @@ function assertNoMotionLeakWhenDisabled(strippedCss: string, label: string): voi
 }
 
 /**
- * 校验所有 @keyframes 块中不包含触发布局重排的非合成层属性。
+ * 校验所有 @keyframes 块中不包含触发布局重排或主线程重绘（Paint）的非合成层属性。
  */
 function assertKeyframesCompositorSafe(
   keyframesBlocks: Map<string, string>,
   label: string,
 ): void {
   const forbiddenPattern = new RegExp(
-    `(?:^|[;{\\s])(${FORBIDDEN_KEYFRAME_REFLOW_PROPS.join('|')})\\s*:`,
+    `(?:^|[;{\\s])(${FORBIDDEN_KEYFRAME_PROPS.join('|')})\\s*:`,
     'i',
   );
 
@@ -340,7 +444,113 @@ function assertKeyframesCompositorSafe(
     assert.equal(
       match,
       null,
-      `${label}：@keyframes ${name} 不应包含触发重排的非合成层属性 "${match?.[1] ?? ''}"`,
+      `${label}：@keyframes ${name} 不应包含触发重排或重绘的非合成层属性 "${match?.[1] ?? ''}"`,
+    );
+  }
+}
+
+/**
+ * 将主样式中带有状态伪类或高对比度主题守卫的动效选择器映射为其对应的无障碍降级基础选择器。
+ */
+function normalizeAnimatedSelectorForReducedMotion(selector: string): string {
+  return selector
+    // 资源管理器 Emoji 指示器：.monaco-list-row.selected / :hover 由无状态基选择器统一降级
+    .replace(
+      /(\.monaco-list-row)(?:\.selected|:hover)(?=\s+span\.monaco-icon-name-container::after$)/,
+      '$1',
+    )
+    // 上下文浮层定位属性后缀：:is(...)[style*="..."] 由基础 .context-view.monaco-component:not(...) 统一降级
+    .replace(/:is\([^)]*\)\[style\*=[^\]]*\]$/, '')
+    // 彩虹光标高对比度与块状样式守卫：由 .monaco-editor.focused .cursors-layer > div.cursor::before 统一降级
+    .replace(
+      /^\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\)\s+(?=\.monaco-editor\.focused \.cursors-layer)/,
+      '',
+    )
+    .replace(
+      /(\.cursors-layer)(?::not\(\.cursor-block-outline-style\)|\.cursor-block-outline-style)/,
+      '$1',
+    );
+}
+
+/**
+ * 校验主样式中所有启用动效（非 none 重置）的选择器均被 @media (prefers-reduced-motion: reduce) 同步覆盖。
+ */
+function assertReducedMotionSync(strippedCss: string, label: string): void {
+  const reducedSelectors = new Set<string>();
+  const animatedSelectors = new Set<string>();
+  const activeMotionDeclRegex =
+    /(?:^|[;{\s])(animation|animation-name|transition|transition-property)\s*:\s*([^;{}]+)(?=[;}]|$)/gi;
+
+  let cursor = 0;
+  let segmentStart = 0;
+  const stack: Array<{ prelude: string; bodyStart: number }> = [];
+
+  while (cursor < strippedCss.length) {
+    const ch = strippedCss[cursor];
+    if (ch === '{') {
+      const prelude = strippedCss.slice(segmentStart, cursor).trim();
+      stack.push({ prelude, bodyStart: cursor + 1 });
+      segmentStart = cursor + 1;
+    } else if (ch === '}') {
+      const current = stack.pop();
+      if (current && stack.length === 0) {
+        const blockBody = strippedCss.slice(current.bodyStart, cursor);
+        if (/^@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)$/i.test(current.prelude)) {
+          // 解析 @media (prefers-reduced-motion: reduce) 内部规则块，收集声明了降级时长的选择器
+          let innerCursor = 0;
+          let innerStart = 0;
+          let innerPrelude = '';
+          let innerDepth = 0;
+          while (innerCursor < blockBody.length) {
+            const innerCh = blockBody[innerCursor];
+            if (innerCh === '{') {
+              if (innerDepth === 0) {
+                innerPrelude = blockBody.slice(innerStart, innerCursor).trim();
+                innerStart = innerCursor + 1;
+              }
+              innerDepth += 1;
+            } else if (innerCh === '}') {
+              innerDepth -= 1;
+              if (innerDepth === 0) {
+                const innerBody = blockBody.slice(innerStart, innerCursor);
+                if (/(?:animation|transition)-duration\s*:/i.test(innerBody)) {
+                  for (const sel of splitTopLevelSelectors(innerPrelude)) {
+                    reducedSelectors.add(sel);
+                  }
+                }
+                innerStart = innerCursor + 1;
+              }
+            }
+            innerCursor += 1;
+          }
+        } else if (!current.prelude.startsWith('@')) {
+          activeMotionDeclRegex.lastIndex = 0;
+          let hasActiveMotion = false;
+          let match: RegExpExecArray | null;
+          while ((match = activeMotionDeclRegex.exec(blockBody)) !== null) {
+            const value = match[2].replace(/!important\b/gi, '').trim().toLowerCase();
+            if (value !== 'none') {
+              hasActiveMotion = true;
+              break;
+            }
+          }
+          if (hasActiveMotion) {
+            for (const sel of splitTopLevelSelectors(current.prelude)) {
+              animatedSelectors.add(sel);
+            }
+          }
+        }
+      }
+      segmentStart = cursor + 1;
+    }
+    cursor += 1;
+  }
+
+  for (const selector of animatedSelectors) {
+    const baseSelector = normalizeAnimatedSelectorForReducedMotion(selector);
+    assert.ok(
+      reducedSelectors.has(selector) || reducedSelectors.has(baseSelector),
+      `${label}：动效选择器 "${selector}" 未在 @media (prefers-reduced-motion: reduce) 中同步降级`,
     );
   }
 }
@@ -363,6 +573,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     assertKeyframesPrefixedWithTeriri(defined, '默认配置');
     assertTeririVariablesDefined(stripped, '默认配置');
     assertTransitionsCompositorSafe(stripped, '默认配置');
+    assertReducedMotionSync(stripped, '默认配置');
   });
 
   it('全部内置预设、标签页动效风格、主题模式、光标风格及边界参数均应通过结构与关键帧门禁', () => {
@@ -460,6 +671,9 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       if (!item.config.modules.windowTransition) {
         assertTransitionsCompositorSafe(stripped, item.label);
       }
+      if (item.config.motion.enabled && item.config.motion.respectReducedMotion) {
+        assertReducedMotionSync(stripped, item.label);
+      }
     }
   });
 
@@ -549,6 +763,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       if (!item.config.modules.windowTransition) {
         assertTransitionsCompositorSafe(stripped, item.label);
       }
+      assertReducedMotionSync(stripped, item.label);
     }
   });
 
@@ -560,22 +775,50 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     const brokenKf = extractKeyframesBlocks('@keyframes badAnim { from { width: 10px; } to { width: 20px; } }');
     assert.throws(() => assertKeyframesCompositorSafe(brokenKf, '非合成层关键帧'));
 
-    // 嵌套括号函数（calc(var(...))、cubic-bezier(...)、含逗号 var(..., ...)）与多动画列表解析
+    // @keyframes 重绘（Paint）属性拦截：box-shadow / text-shadow / color / background-color / border-color / outline
+    for (const paintProp of [
+      'box-shadow: 0 0 4px #000',
+      'text-shadow: 0 0 2px #fff',
+      'color: #fff',
+      'background: #000',
+      'background-color: #111',
+      'border: 1px solid #fff',
+      'border-color: #fff',
+      'outline: 1px solid #fff',
+      'outline-color: #fff',
+    ]) {
+      const paintKf = extractKeyframesBlocks(
+        `@keyframes teririPaintBad { from { ${paintProp}; } to { opacity: 1; } }`,
+      );
+      assert.throws(
+        () => assertKeyframesCompositorSafe(paintKf, `关键帧重绘:${paintProp}`),
+        `应拦截 @keyframes 中的重绘属性：${paintProp}`,
+      );
+    }
+
+    // 嵌套括号函数（calc(var(...))、cubic-bezier(...)、含逗号 var(..., ...)）与多动画列表解析（含无分号尾声明）
     const complexAnimCss = [
       '.demo {',
       '  animation: animAlpha calc(var(--teriri-dur) * 2) cubic-bezier(0.22, 1, 0.36, 1) forwards,',
       '    animBeta var(--teriri-shorthand, fallbackToken) ease-in-out;',
-      '  animation-name: animGamma, none;',
+      '  animation-name: animGamma, none',
       '}',
+      '.no-semicolon { animation: animNoSemi 200ms ease }',
     ].join('\n');
     const extracted = extractReferencedAnimations(complexAnimCss);
-    assert.deepEqual(extracted, new Set(['animAlpha', 'animBeta', 'animGamma']));
+    assert.deepEqual(extracted, new Set(['animAlpha', 'animBeta', 'animGamma', 'animNoSemi']));
 
-    // var(--teriri-*) 完整性校验：已定义放行，未定义拦截
+    // var(--teriri-*) 完整性校验：仅顶层精确 :root 或 .monaco-workbench 定义放行，非全局/子选择器/媒体查询块拦截
     assert.doesNotThrow(() =>
       assertTeririVariablesDefined(
         ':root { --teriri-ok: 8px; } .box { border-radius: var(--teriri-ok); }',
         '合法自定义属性',
+      ),
+    );
+    assert.doesNotThrow(() =>
+      assertTeririVariablesDefined(
+        ':root, .monaco-workbench { --teriri-wb: 6px; } .box { border-radius: var(--teriri-wb); }',
+        '合法多选择器顶层定义',
       ),
     );
     assert.throws(() =>
@@ -584,11 +827,29 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         '未定义自定义属性',
       ),
     );
+    assert.throws(() =>
+      assertTeririVariablesDefined(
+        '.monaco-workbench.hc-black { --teriri-hc-only: 4px; } .box { border-radius: var(--teriri-hc-only); }',
+        '高对比度修饰类不得视为全局定义',
+      ),
+    );
+    assert.throws(() =>
+      assertTeririVariablesDefined(
+        '.monaco-workbench .child { --teriri-child-only: 4px; } .box { border-radius: var(--teriri-child-only); }',
+        '后代选择器不得视为全局定义',
+      ),
+    );
+    assert.throws(() =>
+      assertTeririVariablesDefined(
+        '@media (prefers-reduced-motion: reduce) { :root { --teriri-media-only: 1ms; } } .box { transition-duration: var(--teriri-media-only); }',
+        '媒体查询内定义不得视为全局定义',
+      ),
+    );
 
-    // transition 重排属性校验：纯合成层属性放行，布局重排属性拦截
+    // transition 重排与重绘属性校验：纯合成层属性放行，布局重排/重绘属性及无分号尾声明均拦截
     assert.doesNotThrow(() =>
       assertTransitionsCompositorSafe(
-        '.box { transition: transform var(--teriri-duration-fast) cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease; }',
+        '.box { transition: transform var(--teriri-duration-fast) cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease }',
         '合成层过渡',
       ),
     );
@@ -596,6 +857,12 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       assertTransitionsCompositorSafe(
         '.box { transition: width 200ms ease, opacity 200ms ease; }',
         '重排 transition',
+      ),
+    );
+    assert.throws(() =>
+      assertTransitionsCompositorSafe(
+        '.box { transition: height 200ms ease }',
+        '无分号尾声明重排 transition',
       ),
     );
     assert.throws(() =>
@@ -617,10 +884,10 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       ),
     );
 
-    // motion.enabled = false 动效泄漏校验：显式 none/auto 重置放行，真实动效声明拦截
+    // motion.enabled = false 动效泄漏校验：显式 none/auto 重置放行，真实动效声明（含无分号尾声明）拦截
     assert.doesNotThrow(() =>
       assertNoMotionLeakWhenDisabled(
-        '.box { transition: none !important; animation: none; will-change: auto; }',
+        '.box { transition: none !important; animation: none; will-change: auto }',
         '合法动效重置',
       ),
     );
@@ -628,69 +895,114 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       assertNoMotionLeakWhenDisabled('.box { transition: opacity 200ms ease; }', 'transition 泄漏'),
     );
     assert.throws(() =>
+      assertNoMotionLeakWhenDisabled('.box { transition: opacity 200ms ease }', '无分号 transition 泄漏'),
+    );
+    assert.throws(() =>
       assertNoMotionLeakWhenDisabled('.box { animation-name: teririFadeIn; }', 'animation-name 泄漏'),
     );
     assert.throws(() =>
-      assertNoMotionLeakWhenDisabled('.box { will-change: transform; }', 'will-change 泄漏'),
+      assertNoMotionLeakWhenDisabled('.box { will-change: transform }', '无分号 will-change 泄漏'),
+    );
+
+    // 多规则块顶层选择器提取应覆盖后续规则块，防止首块绕过
+    const multiBlockCss = [
+      '.monaco-menu-container { border-radius: 8px; }',
+      '.monaco-menu-container { backdrop-filter: blur(12px); }',
+    ].join('\n');
+    const extractedMenuBodies = extractTopLevelRuleBodies(multiBlockCss, '.monaco-menu-container');
+    assert.equal(extractedMenuBodies.length, 2);
+    assert.match(extractedMenuBodies[1], /backdrop-filter/);
+
+    // prefers-reduced-motion 同步门禁：已覆盖放行，漏覆盖拦截
+    assert.doesNotThrow(() =>
+      assertReducedMotionSync(
+        '.demo { animation: teririFadeIn 200ms ease; } @media (prefers-reduced-motion: reduce) { .demo { animation-duration: 0.01ms !important; } }',
+        '已覆盖动效选择器',
+      ),
+    );
+    assert.throws(() =>
+      assertReducedMotionSync(
+        '.demo { animation: teririFadeIn 200ms ease; } @media (prefers-reduced-motion: reduce) { .other { animation-duration: 0.01ms !important; } }',
+        '漏覆盖动效选择器',
+      ),
     );
   });
 
   it('默认配置应满足浮层包含块安全、零失效类名与命令面板高度约束质量门禁', () => {
     const { css } = generateCss(DEFAULT_CONFIG);
+    const stripped = assertCssStructureBalanced(css, '默认配置浮层门禁');
 
     // 不得残留失效的 .composite-viewlet 选择器
     assert.doesNotMatch(css, /\.composite-viewlet\b/);
 
-    // Peek 视图容器不得包含 overflow: hidden，且 .body 自身不得直接声明 backdrop-filter 或建立包含块属性
-    const peekMatch = css.match(/\.peekview-widget \{\n([\s\S]*?)\n\}/);
-    assert.ok(peekMatch, '应包含 .peekview-widget 静态规则');
-    assert.doesNotMatch(peekMatch[1], /overflow:\s*hidden/);
+    // Peek 视图容器全部顶层规则块均不得包含 overflow: hidden，且 .body 全部顶层规则块不得直接声明 backdrop-filter 或建立包含块属性
+    const peekBodies = extractTopLevelRuleBodies(stripped, '.peekview-widget');
+    assert.ok(peekBodies.length > 0, '应包含 .peekview-widget 顶层规则块');
+    for (const body of peekBodies) {
+      assert.doesNotMatch(body, /overflow:\s*hidden/);
+    }
 
-    const peekBodyMatch = css.match(/\.peekview-widget \.body \{\n([\s\S]*?)\n\}/);
-    assert.ok(peekBodyMatch, '应包含 .peekview-widget .body 静态规则');
-    assert.doesNotMatch(peekBodyMatch[1], /backdrop-filter/);
-    assert.doesNotMatch(peekBodyMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+    const peekBodyBlocks = extractTopLevelRuleBodies(stripped, '.peekview-widget .body');
+    assert.ok(peekBodyBlocks.length > 0, '应包含 .peekview-widget .body 顶层规则块');
+    for (const body of peekBodyBlocks) {
+      assert.doesNotMatch(body, /backdrop-filter/);
+      assert.doesNotMatch(body, /\b(?:transform|filter|contain|isolation)\s*:/);
+    }
 
-    // 右键菜单主容器自身不得直接声明 backdrop-filter 或建立包含块属性
-    const menuMatch = css.match(/\.monaco-menu-container \{\n([\s\S]*?)\n\}/);
-    assert.ok(menuMatch, '应包含 .monaco-menu-container 静态规则');
-    assert.doesNotMatch(menuMatch[1], /backdrop-filter/);
-    assert.doesNotMatch(menuMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+    // 右键菜单主容器全部顶层规则块均不得直接声明 backdrop-filter 或建立包含块属性
+    const menuBodies = extractTopLevelRuleBodies(stripped, '.monaco-menu-container');
+    assert.ok(menuBodies.length > 0, '应包含 .monaco-menu-container 顶层规则块');
+    for (const body of menuBodies) {
+      assert.doesNotMatch(body, /backdrop-filter/);
+      assert.doesNotMatch(body, /\b(?:transform|filter|contain|isolation)\s*:/);
+    }
 
     // 弹窗通知应具备内部列表透明重置且无广谱 div 透明选择器
     assert.match(css, /\.notifications-toasts \.notification-toast \.notifications-list-container/);
     assert.doesNotMatch(css, /\.notifications-toasts \.notification-toast div \{/);
 
-    // 命令面板应具备 max-height 视口高度约束
-    const quickInputMatch = css.match(/div\.quick-input-widget \{\n([\s\S]*?)\n\}/);
-    assert.ok(quickInputMatch, '应包含 div.quick-input-widget 静态规则');
-    assert.match(quickInputMatch[1], /max-height:\s*calc\(/);
+    // 命令面板应具备 max-height 视口高度约束，且遍历全部顶层规则块确认无 overflow: hidden 裁切
+    const quickInputBodies = extractTopLevelRuleBodies(stripped, 'div.quick-input-widget');
+    assert.ok(quickInputBodies.length > 0, '应包含 div.quick-input-widget 顶层规则块');
+    assert.ok(
+      quickInputBodies.some((body) => /max-height:\s*calc\(/.test(body)),
+      'div.quick-input-widget 应具备 max-height: calc(...) 视口高度约束',
+    );
+    for (const body of quickInputBodies) {
+      assert.doesNotMatch(body, /overflow:\s*hidden/);
+    }
 
-    // 标题栏模块严禁覆写 -webkit-app-region 拖拽语义或窗口控制按钮热区，且本体不得建立包含块或施加 overflow: hidden / z-index
+    // 标题栏模块严禁覆写 -webkit-app-region 拖拽语义或窗口控制按钮热区，且本体全部顶层块不得建立包含块或施加 overflow: hidden / z-index
     assert.doesNotMatch(css, /-webkit-app-region\s*:/);
     assert.doesNotMatch(css, /\.window-controls-container\b/);
 
-    const titleBarMatch = css.match(/\.part\.titlebar \{\n([\s\S]*?)\n\}/);
-    assert.ok(titleBarMatch, '应包含 .part.titlebar 静态规则');
-    assert.doesNotMatch(titleBarMatch[1], /backdrop-filter/);
-    assert.doesNotMatch(titleBarMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
-    assert.doesNotMatch(titleBarMatch[1], /overflow:\s*hidden/);
-    assert.doesNotMatch(titleBarMatch[1], /\bz-index\s*:/);
+    const titleBarBodies = extractTopLevelRuleBodies(stripped, '.part.titlebar');
+    assert.ok(titleBarBodies.length > 0, '应包含 .part.titlebar 顶层规则块');
+    for (const body of titleBarBodies) {
+      assert.doesNotMatch(body, /backdrop-filter/);
+      assert.doesNotMatch(body, /\b(?:transform|filter|contain|isolation)\s*:/);
+      assert.doesNotMatch(body, /overflow:\s*hidden/);
+      assert.doesNotMatch(body, /\bz-index\s*:/);
+    }
 
     // 标题栏菜单按钮悬停态严禁施加 transform 等包含块建立属性
     assert.doesNotMatch(css, /\.part\.titlebar \.menubar-menu-button:hover\b/);
 
-    // 二级/三级子菜单容器本体不得直接声明 backdrop-filter、background-color 或建立包含块属性
-    const submenuMatch = css.match(/\.action-item \.monaco-submenu \{\n([\s\S]*?)\n\}/);
-    assert.ok(submenuMatch, '应包含 .action-item .monaco-submenu 静态规则');
-    assert.doesNotMatch(submenuMatch[1], /backdrop-filter/);
-    assert.doesNotMatch(submenuMatch[1], /background-color/);
-    assert.doesNotMatch(submenuMatch[1], /\b(?:transform|filter|contain|isolation)\s*:/);
+    // 二级/三级子菜单容器本体全部顶层规则块不得直接声明 backdrop-filter、background-color 或建立包含块属性
+    const submenuBodies = extractTopLevelRuleBodies(stripped, '.action-item .monaco-submenu');
+    assert.ok(submenuBodies.length > 0, '应包含 .action-item .monaco-submenu 顶层规则块');
+    for (const body of submenuBodies) {
+      assert.doesNotMatch(body, /backdrop-filter/);
+      assert.doesNotMatch(body, /background-color/);
+      assert.doesNotMatch(body, /\b(?:transform|filter|contain|isolation)\s*:/);
+    }
 
-    // 代码操作浮层不得施加 overflow: hidden 裁切子项
-    const actionWidgetMatch = css.match(/\.action-widget \{\n([\s\S]*?)\n\}/);
-    assert.ok(actionWidgetMatch, '应包含 .action-widget 静态规则');
-    assert.doesNotMatch(actionWidgetMatch[1], /overflow:\s*hidden/);
+    // 代码操作浮层全部顶层规则块不得施加 overflow: hidden 裁切子项
+    const actionWidgetBodies = extractTopLevelRuleBodies(stripped, '.action-widget');
+    assert.ok(actionWidgetBodies.length > 0, '应包含 .action-widget 顶层规则块');
+    for (const body of actionWidgetBodies) {
+      assert.doesNotMatch(body, /overflow:\s*hidden/);
+    }
 
     // 命令面板不得强压内部虚拟列表 max-height，补全框不加外层 padding，移除旧版 .overflowingOverlayWidgets .suggest-details 与 teririFadeOut
     assert.doesNotMatch(css, /div\.quick-input-widget \.quick-input-list \.monaco-list/);
@@ -703,7 +1015,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     assert.ok(suggestMatch, '补全浮层与详情面板应同时覆盖 overflowingContentWidgets 与 contentWidgets');
     assert.doesNotMatch(suggestMatch[1], /\bpadding\s*:/);
 
-    // 标签页激活态 .tab.active 不得声明 animation（激活脉冲归属 .tab.active .tab-label）
+    // 标签页激活态 .tab.active 全部规则块不得声明 animation（激活脉冲归属 .tab.active .tab-label）
     const activeTabBlocks = [...css.matchAll(/\.tabs-container > \.tab\.active \{\n([\s\S]*?)\n\}/g)];
     assert.ok(activeTabBlocks.length > 0, '应包含 .tabs-container > .tab.active 静态规则');
     for (const block of activeTabBlocks) {
@@ -723,22 +1035,26 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     assert.ok(stickyAnimMatch, '应包含 div.sticky-widget 动画规则');
     assert.doesNotMatch(stickyAnimMatch[1], /\bforwards\b/);
 
-    // 调试浮动工具栏本体严禁施加 overflow: hidden、backdrop-filter 或包含块建立/定位覆写属性，入场动画仅使用纯透明度且无 forwards
-    const debugToolbarStatic = css.match(/\.debug-toolbar \{\n([\s\S]*?)\n\}/);
-    assert.ok(debugToolbarStatic, '应包含 .debug-toolbar 静态规则');
-    assert.doesNotMatch(debugToolbarStatic[1], /overflow:\s*hidden/);
-    assert.doesNotMatch(debugToolbarStatic[1], /backdrop-filter/);
-    assert.doesNotMatch(debugToolbarStatic[1], /\b(?:transform|filter|contain|isolation|left|top)\s*:/);
+    // 调试浮动工具栏本体全部顶层规则块严禁施加 overflow: hidden、backdrop-filter 或包含块建立/定位覆写属性，入场动画仅使用纯透明度且无 forwards
+    const debugToolbarBodies = extractTopLevelRuleBodies(stripped, '.debug-toolbar');
+    assert.ok(debugToolbarBodies.length > 0, '应包含 .debug-toolbar 顶层规则块');
+    for (const body of debugToolbarBodies) {
+      assert.doesNotMatch(body, /overflow:\s*hidden/);
+      assert.doesNotMatch(body, /backdrop-filter/);
+      assert.doesNotMatch(body, /\b(?:transform|filter|contain|isolation|left|top)\s*:/);
+    }
     assert.match(css, /\.debug-toolbar::before \{/);
-    const debugToolbarAnim = css.match(/\.debug-toolbar \{\n  animation:([^\n]+)\n\}/);
-    assert.ok(debugToolbarAnim, '应包含 .debug-toolbar 入场动画规则');
-    assert.match(debugToolbarAnim[1], /\bteririFadeIn\b/);
-    assert.doesNotMatch(debugToolbarAnim[1], /\bforwards\b/);
+    const debugToolbarAnimBody = debugToolbarBodies.find((body) => /\banimation\s*:/.test(body));
+    assert.ok(debugToolbarAnimBody, '应包含 .debug-toolbar 入场动画规则');
+    assert.match(debugToolbarAnimBody, /\bteririFadeIn\b/);
+    assert.doesNotMatch(debugToolbarAnimBody, /\bforwards\b/);
 
-    // 主侧边栏整栏容器本体严禁施加 backdrop-filter（仅标题栏施加柔化毛玻璃）
-    const sidebarHostMatch = css.match(/\.part\.sidebar \{\n([\s\S]*?)\n\}/);
-    assert.ok(sidebarHostMatch, '应包含 .part.sidebar 静态规则');
-    assert.doesNotMatch(sidebarHostMatch[1], /backdrop-filter/);
+    // 主侧边栏整栏容器本体全部顶层规则块严禁施加 backdrop-filter（仅标题栏施加柔化毛玻璃）
+    const sidebarHostBodies = extractTopLevelRuleBodies(stripped, '.part.sidebar');
+    assert.ok(sidebarHostBodies.length > 0, '应包含 .part.sidebar 顶层规则块');
+    for (const body of sidebarHostBodies) {
+      assert.doesNotMatch(body, /backdrop-filter/);
+    }
   });
 
   it('零模糊恒等滤镜真 none 降级、窗口分屏拖拽保护与无障碍列表排除一致性门禁', () => {
@@ -780,7 +1096,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       /\.monaco-workbench:not\(\.vs\):not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{/,
     );
 
-    // 3. 无障碍降级规则与 scrollbar 14 项排除清单完全一致且无裸 .monaco-list-row
+    // 3. 无障碍降级规则与 scrollbar 14 项排除清单、PR #25 新增 5 项动效浮层选择器及全模块动效选择器完全同步
     assert.equal(LIST_ROW_EXCLUDED_SELECTORS.length, 14);
     const reducedCss = buildReducedMotionRule(richConfig);
     assert.doesNotMatch(reducedCss, /^\s*\.monaco-list-row,\s*$/m);
@@ -790,5 +1106,23 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         `reducedMotion 应包含排除选择器 ${excluded}`,
       );
     }
+    const pr25AnimatedOverlaySelectors = [
+      '.simple-find-part',
+      '.monaco-editor .parameter-hints-widget',
+      '.monaco-editor .rename-box',
+      '.debug-toolbar',
+      '.monaco-editor .inline-chat-widget',
+      '.monaco-editor .zone-widget .inline-chat:not(:has(.inline-chat-widget))',
+    ];
+    for (const overlaySelector of pr25AnimatedOverlaySelectors) {
+      assert.ok(
+        reducedCss.includes(overlaySelector),
+        `reducedMotion 应同步覆盖新增动效浮层选择器 ${overlaySelector}`,
+      );
+    }
+    assertReducedMotionSync(
+      assertCssStructureBalanced(richCss, '窗口过渡+彩虹光标+无障碍同步'),
+      '窗口过渡+彩虹光标',
+    );
   });
 });
