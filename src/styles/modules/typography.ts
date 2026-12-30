@@ -14,7 +14,7 @@ export function buildTypographyModule(config: TeririStyleConfig): string {
 
   return [
     '/* === 模块：界面字体排版 === */',
-    '.monaco-workbench {',
+    '.monaco-workbench, .monaco-workbench.mac, .monaco-workbench.windows, .monaco-workbench.linux {',
     `  font-family: ${safeUiFontFamily};`,
     '}',
   ].join('\n');

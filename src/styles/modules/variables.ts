@@ -1,5 +1,6 @@
-import { EASING_CURVES } from '../../config/defaults';
+import { DEFAULT_CONFIG, EASING_CURVES } from '../../config/defaults';
 import { TeririStyleConfig } from '../../types';
+import { sanitizeCssColor } from '../sanitizer';
 
 /** 计算按倍率缩放后的毫秒值（保留整数毫秒） */
 export function scaleDuration(baseMs: number, scale: number): number {
@@ -126,7 +127,19 @@ export function buildCssVariables(
     ? lightBrightness
     : visual.brightness;
 
+  const safeCursorColor = sanitizeCssColor(
+    config.cursor.color,
+    DEFAULT_CONFIG.cursor.color,
+  );
+  const isDefaultCursorColor =
+    safeCursorColor.toLowerCase() === DEFAULT_CONFIG.cursor.color.toLowerCase();
+  const darkCursorColor = isDefaultCursorColor
+    ? DEFAULT_CONFIG.cursor.color
+    : safeCursorColor;
+  const lightCursorColor = isDefaultCursorColor ? '#006d77' : safeCursorColor;
+
   const compositeVariableLines: string[] = [
+    '  --teriri-backdrop: blur(var(--teriri-blur)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));',
     '  --teriri-backdrop-soft: blur(var(--teriri-blur-soft)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));',
     '  --teriri-backdrop-strong: blur(var(--teriri-blur-strong)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));',
     '  --teriri-backdrop-elevated: var(--teriri-backdrop-strong);',
@@ -142,12 +155,11 @@ export function buildCssVariables(
     '  /* 公共扩展令牌：供外部 customCss 片段引用，内部模块优先消费语义化档位令牌 */',
     `  --teriri-blur: ${visual.blur}px;`,
     `  --teriri-opacity: ${visual.opacity};`,
-    '  --teriri-backdrop: blur(var(--teriri-blur)) brightness(var(--teriri-brightness)) saturate(var(--teriri-saturate));',
     `  --teriri-blur-soft: ${blurSoft}px;`,
     `  --teriri-blur-strong: ${blurStrong}px;`,
     `  --teriri-brightness: ${effectiveDefaultBrightness}%;`,
     `  --teriri-saturate: ${visual.saturate}%;`,
-    ...compositeVariableLines.slice(0, 4),
+    ...compositeVariableLines.slice(0, 5),
     '  --teriri-space-xs: 4px;',
     '  --teriri-space-sm: 6px;',
     '  --teriri-space-md: 8px;',
@@ -158,12 +170,13 @@ export function buildCssVariables(
     `  --teriri-list-radius: ${visual.listRowBorderRadius}px;`,
     `  --teriri-panel-radius: ${panelRadius}px;`,
     '  --teriri-overlay-radius: var(--teriri-radius);',
-    ...compositeVariableLines.slice(4),
+    ...compositeVariableLines.slice(5),
     `  --teriri-duration-base: ${durationBase}ms;`,
     `  --teriri-duration-fast: ${durationFast}ms;`,
     `  --teriri-duration-quick: ${durationQuick}ms;`,
     `  --teriri-duration-slow: ${durationSlow}ms;`,
     `  --teriri-easing: ${easing};`,
+    `  --teriri-cursor-color: ${useLightDefault ? lightCursorColor : darkCursorColor};`,
     `  --teriri-surface-bg: ${useLightDefault ? lightSurface : darkSurface};`,
     `  --teriri-chrome-bg: ${useLightDefault ? lightChromeBg : darkChromeBg};`,
     `  --teriri-statusbar-bg: ${useLightDefault ? lightStatusBarBg : darkStatusBarBg};`,
@@ -193,6 +206,7 @@ export function buildCssVariables(
       '/* 自动深浅色主题适配 */',
       '.monaco-workbench.vs, .monaco-workbench.hc-light {',
       `  --teriri-brightness: ${lightBrightness}%;`,
+      `  --teriri-cursor-color: ${lightCursorColor};`,
       `  --teriri-surface-bg: ${lightSurface};`,
       `  --teriri-chrome-bg: ${lightChromeBg};`,
       `  --teriri-statusbar-bg: ${lightStatusBarBg};`,
@@ -211,6 +225,7 @@ export function buildCssVariables(
       '}',
       '.monaco-workbench.vs-dark, .monaco-workbench.hc-black {',
       `  --teriri-brightness: ${visual.brightness}%;`,
+      `  --teriri-cursor-color: ${darkCursorColor};`,
       `  --teriri-surface-bg: ${darkSurface};`,
       `  --teriri-chrome-bg: ${darkChromeBg};`,
       `  --teriri-statusbar-bg: ${darkStatusBarBg};`,
@@ -251,6 +266,10 @@ export function buildCssVariables(
     `  --teriri-sticky-bg: ${hcBlackStickyBg};`,
     `  --teriri-submenu-bg: ${hcBlackSubmenuBg};`,
     `  --teriri-border-color: ${hcBlackBorder};`,
+    '  --teriri-shadow-color: transparent;',
+    '  --teriri-overlay-bg: transparent;',
+    '  --teriri-text-glow: var(--vscode-editorLineNumber-activeForeground, #ffffff);',
+    '  --teriri-backdrop: none;',
     '  --teriri-backdrop-soft: none;',
     '  --teriri-backdrop-strong: none;',
     '  --teriri-backdrop-elevated: none;',
@@ -277,6 +296,10 @@ export function buildCssVariables(
     `  --teriri-sticky-bg: ${hcLightStickyBg};`,
     `  --teriri-submenu-bg: ${hcLightSubmenuBg};`,
     `  --teriri-border-color: ${hcLightBorder};`,
+    '  --teriri-shadow-color: transparent;',
+    '  --teriri-overlay-bg: transparent;',
+    '  --teriri-text-glow: var(--vscode-editorLineNumber-activeForeground, #000000);',
+    '  --teriri-backdrop: none;',
     '  --teriri-backdrop-soft: none;',
     '  --teriri-backdrop-strong: none;',
     '  --teriri-backdrop-elevated: none;',
