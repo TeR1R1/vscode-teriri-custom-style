@@ -4,8 +4,9 @@ import { TeririStyleConfig } from '../../types';
 export function buildDialogsModule(config: TeririStyleConfig): string {
   const parts: string[] = [
     '/* === 模块：模态对话框与内联 Peek 视图 === */',
-    '.monaco-dialog-modal-block {',
-    '  background-color: var(--teriri-overlay-bg) !important;',
+    '/* 仅在非高对比度主题下自定义模态确认框遮罩，完整保留高对比度主题原生模态隔离遮罩 */',
+    '.monaco-workbench:not(.hc-black):not(.hc-light) .monaco-dialog-modal-block {',
+    '  background-color: var(--teriri-dialog-backdrop-bg) !important;',
     '}',
     '.monaco-dialog-box {',
     '  background-color: var(--teriri-surface-bg) !important;',

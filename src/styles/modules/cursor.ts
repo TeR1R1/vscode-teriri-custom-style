@@ -8,6 +8,8 @@ export function buildCursorModule(config: TeririStyleConfig): string {
   }
 
   const nonHcWorkbench = '.monaco-workbench:not(.hc-black):not(.hc-light)';
+  const darkOnlyWorkbench =
+    '.monaco-workbench:not(.vs):not(.hc-black):not(.hc-light)';
 
   const parts: string[] = [
     '/* === 模块：光标个性化 === */',
@@ -18,7 +20,7 @@ export function buildCursorModule(config: TeririStyleConfig): string {
     '}',
   ];
 
-  let glowShadowColor = 'rgba(0, 229, 255, 0.75)';
+  let glowShadowColor = 'var(--teriri-cursor-rainbow-glow)';
 
   if (cursor.style === 'rainbow') {
     parts.push(
@@ -28,10 +30,10 @@ export function buildCursorModule(config: TeririStyleConfig): string {
       '  border-radius: 2px;',
       '  overflow: visible !important;',
       '}',
-      '/* block-outline 空心框光标保持透明底色，仅着色边框以确保下方字符清晰可读 */',
+      '/* block-outline 空心框光标保持透明底色，仅通过深浅色自适应语义令牌着色边框以确保下方字符清晰可读 */',
       `${nonHcWorkbench} .monaco-editor .cursors-layer.cursor-block-outline-style > div.cursor {`,
       '  background: transparent !important;',
-      '  border-color: #00e5ff !important;',
+      '  border-color: var(--teriri-cursor-rainbow-outline) !important;',
       '  border-radius: 2px;',
       '  overflow: visible !important;',
       '}',
@@ -55,7 +57,7 @@ export function buildCursorModule(config: TeririStyleConfig): string {
         '  inset: -1px;',
         '  border-radius: inherit;',
         '  background: transparent !important;',
-        '  border: 1px solid #ff00ff;',
+        '  border: 1px solid var(--teriri-cursor-rainbow-accent);',
         '  pointer-events: none;',
         '  animation: teririRainbowCursor 8s linear infinite alternate;',
         '}',
@@ -87,7 +89,8 @@ export function buildCursorModule(config: TeririStyleConfig): string {
 
   if (cursor.glow) {
     parts.push(
-      `${nonHcWorkbench} div.cursor::after {`,
+      '/* 浅色与高对比度主题统一关闭光标外发光，避免浅底字符边缘发虚 */',
+      `${darkOnlyWorkbench} div.cursor::after {`,
       '  content: "";',
       '  position: absolute;',
       '  inset: -1px;',

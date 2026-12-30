@@ -191,6 +191,10 @@ describe('文档、更新日志与清单元数据一致性防回归（package.js
     const glassMetaDesc = metaByKey.get('glassmorphism')?.description ?? '';
     assert.doesNotMatch(glassPkgDesc, /四向面板圆角/);
     assert.doesNotMatch(glassMetaDesc, /四向面板圆角/);
+    assert.match(glassPkgDesc, /纵横向分屏分割线/);
+    assert.match(glassPkgDesc, /半透明输入框/);
+    assert.match(glassMetaDesc, /纵横向分屏分割线/);
+    assert.match(glassMetaDesc, /半透明输入框/);
 
     const sidebarPkgDesc = schemas['modules.sidebar'].description ?? '';
     const sidebarMetaDesc = metaByKey.get('sidebar')?.description ?? '';
@@ -214,8 +218,16 @@ describe('文档、更新日志与清单元数据一致性防回归（package.js
     const cmdMetaDesc = metaByKey.get('commandPalette')?.description ?? '';
     assert.match(cmdPkgDesc, /悬停提示框/);
     assert.match(cmdPkgDesc, /内联对话浮层/);
+    assert.match(cmdPkgDesc, /参数提示/);
+    assert.match(cmdPkgDesc, /符号重命名外框/);
+    assert.match(cmdPkgDesc, /调试浮动工具栏/);
+    assert.match(cmdPkgDesc, /终端简易查找/);
     assert.match(cmdMetaDesc, /悬停提示框/);
     assert.match(cmdMetaDesc, /内联对话浮层/);
+    assert.match(cmdMetaDesc, /参数提示/);
+    assert.match(cmdMetaDesc, /符号重命名外框/);
+    assert.match(cmdMetaDesc, /调试浮动工具栏/);
+    assert.match(cmdMetaDesc, /终端简易查找/);
 
     const autoApplyDesc = schemas.autoApplyOnConfigChange.description ?? '';
     const customCssPathDesc = schemas.customCssPath.description ?? '';
