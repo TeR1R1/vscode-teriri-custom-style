@@ -138,12 +138,48 @@ function resolveOwnerId(options: FileInjectorOptions): string | undefined {
   return normalizeOwnerId(raw, platform);
 }
 
-function normalizePathKey(
+/**
+ * 将路径归一化为用于去重与归属判定的稳定键：
+ * - 对磁盘上已存在的路径优先调用 `fs.realpathSync` 解析符号链接真实目标，避免软链路径与真实路径分裂；
+ * - 当路径不存在或无权限访问时安全回退 `path.resolve`；
+ * - Windows 平台统一转小写以匹配大小写不敏感文件系统。
+ */
+export function normalizePathKey(
   filePath: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  const resolved = path.resolve(filePath);
+  let resolved: string;
+  try {
+    resolved = fs.realpathSync(filePath);
+  } catch {
+    resolved = path.resolve(filePath);
+  }
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * 只读判断持久化状态中是否存在当前 `ownerId` 对指定目标路径（按真实路径归一化）的注入记录。
+ * 不获取任何文件锁，专用于激活期轻量升级覆写自检。
+ */
+export function hasOwnerInjectedPath(
+  targetPath: string,
+  options: FileInjectorOptions = {},
+): boolean {
+  const ownerId = resolveOwnerId(options);
+  if (!ownerId) {
+    return false;
+  }
+  const platform = options.platform ?? process.platform;
+  const stateFilePath = resolveStateFilePath(options);
+  const state = readPersistedState(stateFilePath);
+  const ownerRecord = state.owners[ownerId];
+  if (!ownerRecord || ownerRecord.injectedPaths.length === 0) {
+    return false;
+  }
+  const targetKey = normalizePathKey(targetPath, platform);
+  return ownerRecord.injectedPaths.some(
+    (recordedPath) => normalizePathKey(recordedPath, platform) === targetKey,
+  );
 }
 
 function createEmptyState(): PersistedInjectionState {
@@ -719,8 +755,22 @@ export async function applyCssToFile(
   options: FileInjectorOptions = {},
 ): Promise<InjectionResult> {
   const platform = options.platform ?? process.platform;
-  const backupPath = getBackupPath(targetPath);
   const realTargetPath = resolveRealTargetPath(targetPath, platform);
+  const backupPath = getBackupPath(realTargetPath);
+  const legacyBackupPath = getBackupPath(targetPath);
+  const hasDistinctLegacyBackupPath =
+    normalizePathKey(legacyBackupPath, platform) !==
+    normalizePathKey(backupPath, platform);
+
+  const tryRemoveLegacyBackup = (): void => {
+    if (hasDistinctLegacyBackupPath && fs.existsSync(legacyBackupPath)) {
+      try {
+        fs.unlinkSync(legacyBackupPath);
+      } catch {
+        // 旧版软链目录备份删除失败（如只读软链目录）不影响主注入流程
+      }
+    }
+  };
 
   const result = await withFileLock(
     realTargetPath,
@@ -738,7 +788,7 @@ export async function applyCssToFile(
       const backupExists = fs.existsSync(backupPath);
       const { html: patchedHtml } = injectCssIntoHtml(originalContent, css);
 
-      // 内容无变更且备份已存在时短路返回，避免无意义写盘与重复触发重载提示
+      // 内容无变更且主备份已存在时短路返回，避免无意义写盘与重复触发重载提示
       if (alreadyPatched && backupExists && patchedHtml === originalContent) {
         return {
           action: 'noop',
@@ -761,16 +811,36 @@ export async function applyCssToFile(
               targetPath,
             );
           }
-          // 目标文件为纯净状态（首次注入或编辑器版本升级后），原子刷新纯净备份
+          // 目标文件为纯净状态（首次注入或编辑器版本升级后），在真实文件同目录原子刷新纯净备份
           await writeFileAtomic(backupPath, originalContent, {
             platform,
             renameFn: options.renameFn,
             sleepFn: options.sleepFn,
           });
           backupCreated = true;
+          tryRemoveLegacyBackup();
         } else if (!backupExists) {
-          // 已注入但备份被外部删除时，从剥离标记后的内容补建纯净备份
-          const cleanSnapshot = removeCssFromHtml(originalContent).html;
+          // 若存在旧版软链路径遗留备份，优先兼容迁移到真实路径备份并尽力清理旧文件
+          let cleanSnapshot: string | undefined;
+          if (hasDistinctLegacyBackupPath && fs.existsSync(legacyBackupPath)) {
+            try {
+              const legacyRaw = fs.readFileSync(legacyBackupPath, 'utf8');
+              const cleanedLegacy = isHtmlPatched(legacyRaw)
+                ? removeCssFromHtml(legacyRaw).html
+                : legacyRaw;
+              if (cleanedLegacy.trim().length > 0) {
+                cleanSnapshot = cleanedLegacy;
+              }
+            } catch {
+              // 读取旧版备份失败时回退至从当前已注入文件剥离标记补建备份
+            }
+          }
+
+          if (!cleanSnapshot) {
+            // 已注入但备份被外部删除时，从剥离标记后的内容补建纯净备份
+            cleanSnapshot = removeCssFromHtml(originalContent).html;
+          }
+
           if (cleanSnapshot.trim().length === 0) {
             throw new InjectorError(
               'IO_ERROR',
@@ -785,6 +855,7 @@ export async function applyCssToFile(
             sleepFn: options.sleepFn,
           });
           backupCreated = true;
+          tryRemoveLegacyBackup();
         }
       } catch (error) {
         // 传入已存在的 targetPath，避免权限修复命令指向尚未创建的 .teriri-backup 或临时文件
@@ -818,6 +889,7 @@ export async function applyCssToFile(
 /**
  * 将目标 workbench.html 还原为注入前的原始状态，并清理备份文件。
  * - 通过解析后的真实路径加同目录跨进程非阻塞文件锁串行化多窗口并发读写；
+ * - 主备份路径基于真实目标路径（getBackupPath(realTargetPath)），同时兼容读取与清理旧版软链路径备份；
  * - 还原前先校验目标文件是否仍含有效注入标记：若目标文件已为纯净状态（如 VS Code 自动升级覆盖后的新版文件），
  *   禁止用陈旧备份覆写目标文件，仅清理陈旧备份与持久化路径记录并返回 noop；
  * - 若目标文件仍处于已注入状态，优先从非空有效备份原子还原；若备份缺失或内容为空（如异常截断导致的损坏备份），
@@ -828,8 +900,29 @@ export async function restoreFile(
   options: InternalFileInjectorOptions = {},
 ): Promise<InjectionResult> {
   const platform = options.platform ?? process.platform;
-  const backupPath = getBackupPath(targetPath);
   const realTargetPath = resolveRealTargetPath(targetPath, platform);
+  const backupPath = getBackupPath(realTargetPath);
+  const legacyBackupPath = getBackupPath(targetPath);
+  const hasDistinctLegacyBackupPath =
+    normalizePathKey(legacyBackupPath, platform) !==
+    normalizePathKey(backupPath, platform);
+
+  const cleanupBackupFiles = (): void => {
+    if (fs.existsSync(backupPath)) {
+      try {
+        fs.unlinkSync(backupPath);
+      } catch {
+        // 备份删除失败不影响主文件已还原的结果
+      }
+    }
+    if (hasDistinctLegacyBackupPath && fs.existsSync(legacyBackupPath)) {
+      try {
+        fs.unlinkSync(legacyBackupPath);
+      } catch {
+        // 旧版遗留备份删除失败（如只读软链目录）不影响主文件已还原的结果
+      }
+    }
+  };
 
   const result = await withFileLock(
     realTargetPath,
@@ -845,13 +938,7 @@ export async function restoreFile(
 
       // 目标文件已是纯净状态（例如编辑器自动升级替换后的新版文件），禁止用旧备份覆写
       if (!isHtmlPatched(currentContent)) {
-        if (fs.existsSync(backupPath)) {
-          try {
-            fs.unlinkSync(backupPath);
-          } catch {
-            // 陈旧备份删除失败不影响主文件保持纯净与状态清理
-          }
-        }
+        cleanupBackupFiles();
         return {
           action: 'noop',
           targetPath,
@@ -860,14 +947,25 @@ export async function restoreFile(
         };
       }
 
-      const hasBackup = fs.existsSync(backupPath);
+      // 优先读取真实路径主备份，其次兼容读取旧版 targetPath 备份
+      const candidateBackupPaths = hasDistinctLegacyBackupPath
+        ? [backupPath, legacyBackupPath]
+        : [backupPath];
 
-      if (hasBackup) {
+      for (const candidateBackupPath of candidateBackupPaths) {
+        if (!fs.existsSync(candidateBackupPath)) {
+          continue;
+        }
+
         let backupContent: string;
         try {
-          backupContent = fs.readFileSync(backupPath, 'utf8');
+          backupContent = fs.readFileSync(candidateBackupPath, 'utf8');
         } catch (error) {
-          throw classifyFsError(error, backupPath, platform);
+          if (candidateBackupPath === backupPath) {
+            throw classifyFsError(error, candidateBackupPath, platform);
+          }
+          // 旧版遗留备份读取失败时继续尝试回退策略
+          continue;
         }
 
         // 兜底确保备份内容中不含残留注入标记
@@ -886,11 +984,7 @@ export async function restoreFile(
             throw classifyFsError(error, targetPath, platform);
           }
 
-          try {
-            fs.unlinkSync(backupPath);
-          } catch {
-            // 备份删除失败不影响主文件已还原的结果
-          }
+          cleanupBackupFiles();
 
           return {
             action: 'restored',
@@ -901,9 +995,9 @@ export async function restoreFile(
         }
 
         // 备份内容为空或纯空白（如异常截断导致的损坏备份）：禁止用空内容覆写目标文件，
-        // 尽力清理损坏备份后回退到基于 currentContent 剥离注入区块的安全还原路径
+        // 尽力清理损坏备份后继续尝试下一候选备份或回退至注释标记剥离还原
         try {
-          fs.unlinkSync(backupPath);
+          fs.unlinkSync(candidateBackupPath);
         } catch {
           // 损坏备份删除失败不影响后续通过注释标记安全还原主文件
         }
@@ -912,6 +1006,7 @@ export async function restoreFile(
       // 无备份文件或备份已损坏时，直接剥离当前目标文件中的注入区块
       const { html: cleanedHtml, removed } = removeCssFromHtml(currentContent);
       if (!removed) {
+        cleanupBackupFiles();
         return {
           action: 'noop',
           targetPath,
@@ -929,6 +1024,8 @@ export async function restoreFile(
       } catch (error) {
         throw classifyFsError(error, targetPath, platform);
       }
+
+      cleanupBackupFiles();
 
       return {
         action: 'restored',

@@ -40,6 +40,8 @@ export const BUTTON_LABELS = {
   confirmImport: '确认导入',
   reloadNow: '立即重载窗口',
   reloadLater: '稍后手动重载',
+  reapplyStyle: '重新应用样式',
+  ignore: '忽略',
 } as const;
 
 /** 外部自定义 CSS 监听器健康状态中文标签 */
