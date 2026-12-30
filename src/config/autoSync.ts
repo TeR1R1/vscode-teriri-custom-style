@@ -1,13 +1,6 @@
 import { AUTO_APPLY_DEBOUNCE_MS, CONFIG_SECTION } from '../constants';
 import { TeririStyleConfig } from '../types';
 
-/** 仅影响交互行为或状态栏显示、不需要重新生成/注入 CSS 的配置键 */
-export const NON_STYLE_CONFIG_KEYS: readonly string[] = [
-  'reloadStrategy',
-  'autoApplyOnConfigChange',
-  'ui.showStatusBar',
-];
-
 /** 会影响 CSS 生成结果或目标注入文件的配置键列表 */
 export const STYLE_AFFECTING_CONFIG_KEYS: readonly string[] = [
   'enabled',

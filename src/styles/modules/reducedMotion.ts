@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG } from '../../config/defaults';
 import { TeririStyleConfig } from '../../types';
+import { LIST_ROW_EXCLUDED_SELECTORS } from './scrollbar';
 
 /**
  * 按实际启用的模块与子配置收集需要纳入无障碍降级的扩展动效选择器。
@@ -11,7 +12,7 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
   if (modules.scrollbar) {
     selectors.push(
       '.monaco-scrollable-element > .scrollbar > .slider',
-      '.monaco-list-row',
+      `.monaco-list-row:not(${LIST_ROW_EXCLUDED_SELECTORS.join(', ')})`,
     );
   }
 
@@ -27,7 +28,10 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
   }
 
   if (modules.tabs) {
-    selectors.push('.tabs-container > .tab', '.tabs-container > .tab.active');
+    selectors.push(
+      '.tabs-container > .tab',
+      '.tabs-container > .tab.active .tab-label',
+    );
   }
 
   if (modules.editor) {
@@ -44,8 +48,11 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
       '.monaco-workbench:has(> div.quick-input-widget:not([style*="display: none"]))::before',
       'div.command-center',
       '.overflowingContentWidgets .editor-widget.suggest-widget',
+      '.monaco-editor .contentWidgets .editor-widget.suggest-widget',
       '.overflowingContentWidgets .monaco-hover:not(.hidden)',
-      '.overflowingOverlayWidgets .suggest-details',
+      '.monaco-editor .contentWidgets .monaco-hover:not(.hidden)',
+      '.overflowingContentWidgets .suggest-details-container > .suggest-details',
+      '.monaco-editor .contentWidgets .suggest-details-container > .suggest-details',
       '.monaco-editor .inline-chat-widget',
       '.monaco-editor .zone-widget .inline-chat:not(:has(.inline-chat-widget))',
     );
@@ -82,7 +89,7 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
   }
 
   if (cursor.style === 'rainbow') {
-    selectors.push('.monaco-editor .cursors-layer > div.cursor::before');
+    selectors.push('.monaco-editor.focused .cursors-layer > div.cursor::before');
   }
 
   if (modules.panel) {
@@ -119,7 +126,7 @@ function collectActiveAnimatedSelectors(config: TeririStyleConfig): string[] {
 
   if (modules.windowTransition) {
     selectors.push(
-      '.split-view-container > .split-view-view:not(:has(> .terminal-outer-container))',
+      '.monaco-workbench:not(:has(.monaco-sash.active)) .split-view-container > .split-view-view:not(:has(.terminal-outer-container, .terminal-editor))',
     );
   }
 
@@ -152,14 +159,6 @@ export function buildReducedMotionRule(
       '    animation-duration: 0.01ms !important;',
       '    animation-iteration-count: 1 !important;',
       '    transition-duration: 0.01ms !important;',
-      '  }',
-    );
-  }
-
-  if (config.cursor.style === 'rainbow') {
-    lines.push(
-      '  .monaco-editor .cursors-layer > div.cursor::before {',
-      '    will-change: auto !important;',
       '  }',
     );
   }

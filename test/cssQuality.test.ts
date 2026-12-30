@@ -3,6 +3,10 @@ import * as assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config/defaults';
 import { applyPresetToConfig, STYLE_PRESETS } from '../src/config/presets';
 import { generateCss } from '../src/styles/generator';
+import {
+  buildReducedMotionRule,
+  LIST_ROW_EXCLUDED_SELECTORS,
+} from '../src/styles/modules';
 import { ModuleToggleConfig, TeririStyleConfig } from '../src/types';
 
 /** CSS 动画简写中的非名称关键字集合 */
@@ -51,7 +55,19 @@ const FORBIDDEN_KEYFRAME_REFLOW_PROPS = [
   'padding-left',
 ];
 
-const FORBIDDEN_REFLOW_PROP_SET = new Set(FORBIDDEN_KEYFRAME_REFLOW_PROPS);
+/** 不允许出现在非 windowTransition 模块 transition 中的主线程重绘属性 */
+const FORBIDDEN_TRANSITION_PAINT_PROPS = [
+  'color',
+  'background-color',
+  'border-color',
+  'text-shadow',
+  'box-shadow',
+];
+
+const FORBIDDEN_TRANSITION_PROP_SET = new Set([
+  ...FORBIDDEN_KEYFRAME_REFLOW_PROPS,
+  ...FORBIDDEN_TRANSITION_PAINT_PROPS,
+]);
 
 /**
  * 由内向外循环剥离 CSS 值中的所有函数括号调用（支持嵌套 calc(var(...)) 与含逗号的 cubic-bezier(...) / var(..., ...)）。
@@ -242,7 +258,7 @@ function assertTeririVariablesDefined(strippedCss: string, label: string): void 
 }
 
 /**
- * 校验非 windowTransition 模块不将触发布局重排的属性写入 transition / transition-property。
+ * 校验非 windowTransition 模块不将触发布局重排或主线程重绘的属性写入 transition / transition-property。
  */
 function assertTransitionsCompositorSafe(strippedCss: string, label: string): void {
   const declRegex = /(?:^|[;{\s])transition(?:-property)?\s*:\s*([^;{}]+);/gi;
@@ -256,11 +272,26 @@ function assertTransitionsCompositorSafe(strippedCss: string, label: string): vo
       for (const token of tokens) {
         const lower = token.toLowerCase();
         assert.ok(
-          !FORBIDDEN_REFLOW_PROP_SET.has(lower),
-          `${label}：非 windowTransition 模块不应在 transition 中使用触发重排的布局属性 "${lower}"`,
+          !FORBIDDEN_TRANSITION_PROP_SET.has(lower),
+          `${label}：非 windowTransition 模块不应在 transition 中使用非合成层属性 "${lower}"`,
         );
       }
     }
+  }
+}
+
+/**
+ * 校验全部 @keyframes 名称均以 teriri 命名空间开头，避免与宿主或第三方扩展关键帧冲突。
+ */
+function assertKeyframesPrefixedWithTeriri(
+  keyframesBlocks: Map<string, string>,
+  label: string,
+): void {
+  for (const name of keyframesBlocks.keys()) {
+    assert.ok(
+      name.startsWith('teriri'),
+      `${label}：@keyframes ${name} 缺少 teriri 命名空间前缀`,
+    );
   }
 }
 
@@ -329,6 +360,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       assert.ok(referenced.has(def), `默认配置存在未被引用的孤立 @keyframes：${def}`);
     }
     assertKeyframesCompositorSafe(defined, '默认配置');
+    assertKeyframesPrefixedWithTeriri(defined, '默认配置');
     assertTeririVariablesDefined(stripped, '默认配置');
     assertTransitionsCompositorSafe(stripped, '默认配置');
   });
@@ -423,6 +455,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         }
       }
       assertKeyframesCompositorSafe(defined, item.label);
+      assertKeyframesPrefixedWithTeriri(defined, item.label);
       assertTeririVariablesDefined(stripped, item.label);
       if (!item.config.modules.windowTransition) {
         assertTransitionsCompositorSafe(stripped, item.label);
@@ -511,6 +544,7 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
         assert.ok(referenced.has(def), `${item.label} 存在未被引用的孤立 @keyframes：${def}`);
       }
       assertKeyframesCompositorSafe(defined, item.label);
+      assertKeyframesPrefixedWithTeriri(defined, item.label);
       assertTeririVariablesDefined(stripped, item.label);
       if (!item.config.modules.windowTransition) {
         assertTransitionsCompositorSafe(stripped, item.label);
@@ -568,6 +602,18 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
       assertTransitionsCompositorSafe(
         '.box { transition-property: opacity, padding-left; }',
         '重排 transition-property',
+      ),
+    );
+    assert.throws(() =>
+      assertTransitionsCompositorSafe(
+        '.box { transition: color 200ms ease, text-shadow 200ms ease; }',
+        '重绘 transition',
+      ),
+    );
+    assert.throws(() =>
+      assertTransitionsCompositorSafe(
+        '.box { transition: background-color 200ms ease, border-color 200ms ease; }',
+        '背景与边框重绘 transition',
       ),
     );
 
@@ -645,5 +691,81 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     const actionWidgetMatch = css.match(/\.action-widget \{\n([\s\S]*?)\n\}/);
     assert.ok(actionWidgetMatch, '应包含 .action-widget 静态规则');
     assert.doesNotMatch(actionWidgetMatch[1], /overflow:\s*hidden/);
+
+    // 命令面板不得强压内部虚拟列表 max-height，补全框不加外层 padding，移除旧版 .overflowingOverlayWidgets .suggest-details 与 teririFadeOut
+    assert.doesNotMatch(css, /div\.quick-input-widget \.quick-input-list \.monaco-list/);
+    assert.doesNotMatch(css, /\.overflowingOverlayWidgets \.suggest-details/);
+    assert.doesNotMatch(css, /div\.command-center\.hide/);
+    assert.doesNotMatch(css, /@keyframes teririFadeOut/);
+    const suggestMatch = css.match(
+      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.monaco-editor \.contentWidgets \.editor-widget\.suggest-widget,\n\.overflowingContentWidgets \.suggest-details-container > \.suggest-details,\n\.monaco-editor \.contentWidgets \.suggest-details-container > \.suggest-details \{\n([\s\S]*?)\n\}/,
+    );
+    assert.ok(suggestMatch, '补全浮层与详情面板应同时覆盖 overflowingContentWidgets 与 contentWidgets');
+    assert.doesNotMatch(suggestMatch[1], /\bpadding\s*:/);
+
+    // 标签页激活态 .tab.active 不得声明 animation（激活脉冲归属 .tab.active .tab-label）
+    const activeTabBlocks = [...css.matchAll(/\.tabs-container > \.tab\.active \{\n([\s\S]*?)\n\}/g)];
+    assert.ok(activeTabBlocks.length > 0, '应包含 .tabs-container > .tab.active 静态规则');
+    for (const block of activeTabBlocks) {
+      assert.doesNotMatch(block[1], /\banimation\s*:/);
+    }
+    assert.match(css, /\.tabs-container > \.tab\.active \.tab-label \{\n  animation: teririTabActive/);
+
+    // 编辑器活动行号与粘性滚动头动画不得残留 forwards 持久合成层，且活动行号使用快速档时长
+    const activeLineAnimMatch = css.match(
+      /div\.active-line-number \{\n  animation:([^\n]+)\n\}/,
+    );
+    assert.ok(activeLineAnimMatch, '应包含 div.active-line-number 动画规则');
+    assert.doesNotMatch(activeLineAnimMatch[1], /\bforwards\b/);
+    assert.match(activeLineAnimMatch[1], /--teriri-duration-fast/);
+
+    const stickyAnimMatch = css.match(/div\.sticky-widget \{\n  animation:([^\n]+)\n\}/);
+    assert.ok(stickyAnimMatch, '应包含 div.sticky-widget 动画规则');
+    assert.doesNotMatch(stickyAnimMatch[1], /\bforwards\b/);
+  });
+
+  it('零模糊恒等滤镜真 none 降级、窗口分屏拖拽保护与无障碍列表排除一致性门禁', () => {
+    // 1. blur=0 且 brightness=100、saturate=100 时，全部 backdrop-filter 令牌解析为 none 且不出现 blur(0px)
+    const zeroBlurConfig: TeririStyleConfig = {
+      ...DEFAULT_CONFIG,
+      visual: {
+        ...DEFAULT_CONFIG.visual,
+        blur: 0,
+        brightness: 100,
+        saturate: 100,
+      },
+    };
+    const zeroBlurCss = generateCss(zeroBlurConfig).css;
+    assertCssStructureBalanced(zeroBlurCss, '零模糊配置');
+    assert.doesNotMatch(zeroBlurCss, /blur\(0px\)/);
+    assert.match(zeroBlurCss, /--teriri-backdrop:\s*none;/);
+    assert.match(zeroBlurCss, /--teriri-backdrop-soft:\s*none;/);
+    assert.match(zeroBlurCss, /--teriri-backdrop-strong:\s*none;/);
+
+    // 2. 开启窗口过渡与彩虹光标时，验证分屏拖拽保护、后代终端排除与聚焦态彩虹光标无 will-change: opacity
+    const richConfig: TeririStyleConfig = {
+      ...DEFAULT_CONFIG,
+      modules: { ...DEFAULT_CONFIG.modules, windowTransition: true },
+      cursor: { ...DEFAULT_CONFIG.cursor, style: 'rainbow' },
+    };
+    const richCss = generateCss(richConfig).css;
+    assertCssStructureBalanced(richCss, '窗口过渡+彩虹光标');
+    assert.match(
+      richCss,
+      /\.monaco-workbench:not\(:has\(\.monaco-sash\.active\)\) \.split-view-container > \.split-view-view:not\(:has\(\.terminal-outer-container, \.terminal-editor\)\)/,
+    );
+    assert.match(richCss, /\.monaco-editor\.focused \.cursors-layer/);
+    assert.doesNotMatch(richCss, /will-change:\s*opacity/);
+
+    // 3. 无障碍降级规则与 scrollbar 14 项排除清单完全一致且无裸 .monaco-list-row
+    assert.equal(LIST_ROW_EXCLUDED_SELECTORS.length, 14);
+    const reducedCss = buildReducedMotionRule(richConfig);
+    assert.doesNotMatch(reducedCss, /^\s*\.monaco-list-row,\s*$/m);
+    for (const excluded of LIST_ROW_EXCLUDED_SELECTORS) {
+      assert.ok(
+        reducedCss.includes(excluded),
+        `reducedMotion 应包含排除选择器 ${excluded}`,
+      );
+    }
   });
 });
