@@ -6,6 +6,8 @@ import { CONFIG_SECTION } from '../src/constants';
 import { DEFAULT_CONFIG } from '../src/config/defaults';
 import { createMapConfigReader, parseConfig } from '../src/config/parser';
 import {
+  applyPresetToConfig,
+  countEnabledModules,
   flattenConfig,
   MODULE_METADATA,
   STYLE_PRESETS,
@@ -69,6 +71,99 @@ function loadPackageConfigSchemas(): Record<string, PackageJsonPropertySchema> {
     }
   }
   return result;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+interface ReadmeConfigRow {
+  readonly shortKey: string;
+  readonly defaultValue: unknown;
+  readonly description: string;
+}
+
+function parseReadmeDefaultLiteral(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (trimmed === 'true') {
+    return true;
+  }
+  if (trimmed === 'false') {
+    return false;
+  }
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  return trimmed;
+}
+
+function parseReadmeConfigTable(readme: string): Map<string, ReadmeConfigRow> {
+  const sectionStart = readme.indexOf('## 完整配置项说明');
+  const sectionEnd = readme.indexOf('### 7. 配置项与模块开关依赖关系');
+  assert.ok(
+    sectionStart >= 0 && sectionEnd > sectionStart,
+    'README.md 应包含“完整配置项说明”与“配置项与模块开关依赖关系”章节',
+  );
+
+  const section = readme.slice(sectionStart, sectionEnd);
+  const rows = new Map<string, ReadmeConfigRow>();
+  const rowPattern =
+    /^\|\s*`teririStyle\.([^`]+)`\s*\|\s*(.+?)\s*\|\s*`([^`]*)`\s*\|\s*(.+?)\s*\|$/;
+
+  for (const line of section.split(/\r?\n/)) {
+    const match = rowPattern.exec(line.trim());
+    if (!match) {
+      continue;
+    }
+    const [, shortKey, , rawDefault, description] = match;
+    assert.equal(
+      rows.has(shortKey),
+      false,
+      `README.md 配置表中重复出现配置项：teririStyle.${shortKey}`,
+    );
+    rows.set(shortKey, {
+      shortKey,
+      defaultValue: parseReadmeDefaultLiteral(rawDefault),
+      description,
+    });
+  }
+
+  return rows;
+}
+
+function parseReadmeCommandTable(readme: string): Map<string, string> {
+  const sectionStart = readme.indexOf('## 命令一览');
+  const sectionEnd = readme.indexOf('## 完整配置项说明');
+  assert.ok(
+    sectionStart >= 0 && sectionEnd > sectionStart,
+    'README.md 应包含“命令一览”章节',
+  );
+
+  const section = readme.slice(sectionStart, sectionEnd);
+  const commands = new Map<string, string>();
+  const rowPattern = /^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*(.+?)\s*\|$/;
+
+  for (const line of section.split(/\r?\n/)) {
+    const match = rowPattern.exec(line.trim());
+    if (!match) {
+      continue;
+    }
+    const [, commandId, displayName] = match;
+    assert.equal(
+      commands.has(commandId),
+      false,
+      `README.md 命令表中重复出现命令：${commandId}`,
+    );
+    commands.set(commandId, displayName);
+  }
+
+  return commands;
 }
 
 describe('配置 Schema 双向一致性（package.json <-> DEFAULT_CONFIG & parseConfig）', () => {
@@ -235,6 +330,173 @@ describe('文档、更新日志与清单元数据一致性防回归（package.js
     assert.match(autoApplyDesc, /600ms/);
     assert.match(customCssPathDesc, /autoApplyOnConfigChange/);
     assert.match(customCssPathDesc, /聚焦窗口/);
+
+    const tabsPkgDesc = schemas['modules.tabs'].description ?? '';
+    const tabsMetaDesc = metaByKey.get('tabs')?.description ?? '';
+    assert.match(tabsPkgDesc, /flip \/ scale \/ slide/);
+    assert.match(tabsPkgDesc, /激活脉冲/);
+    assert.match(tabsPkgDesc, /悬停色效/);
+    assert.match(tabsMetaDesc, /flip \/ scale \/ slide/);
+    assert.match(tabsMetaDesc, /激活脉冲/);
+    assert.match(tabsMetaDesc, /悬停色效/);
+
+    const scrollbarPkgDesc = schemas['modules.scrollbar'].description ?? '';
+    const scrollbarMetaDesc = metaByKey.get('scrollbar')?.description ?? '';
+    assert.match(scrollbarPkgDesc, /水平位移/);
+    assert.match(scrollbarMetaDesc, /水平位移/);
+
+    // 5 项条件生效配置的生效前置条件与主题降级说明校验
+    assert.match(schemas['cursor.width'].description ?? '', /线形光标/);
+    assert.match(schemas['cursor.width'].description ?? '', /高对比度/);
+    assert.match(schemas['cursor.glow'].description ?? '', /浅色/);
+    assert.match(schemas['cursor.glow'].description ?? '', /高对比度/);
+    assert.match(
+      schemas['typography.hoverFontFamily'].description ?? '',
+      /modules\.commandPalette/,
+    );
+    assert.match(
+      schemas['typography.keywordHighlightSelector'].description ?? '',
+      /modules\.editor/,
+    );
+    assert.match(
+      schemas['typography.keywordHighlightSelector'].description ?? '',
+      /浅色.*高对比度/,
+    );
+    assert.match(
+      schemas['sidebar.showEmojiIndicator'].description ?? '',
+      /modules\.sidebar/,
+    );
+  });
+
+  it('package.json、MODULE_METADATA 与 README.md 不应回流已移除的过时动效描述', () => {
+    const schemas = loadPackageConfigSchemas();
+    const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+    const forbiddenPatterns: readonly { pattern: RegExp; label: string }[] = [
+      { pattern: /新建[、/]移动/, label: '标签页“新建、移动 / 新建/移动”' },
+      { pattern: /聚焦放大/, label: '列表“聚焦放大”' },
+      { pattern: /高度平滑过渡/, label: '粘性滚动“高度平滑过渡”' },
+      { pattern: /贝塞尔曲线移动/, label: '光标“贝塞尔曲线移动”' },
+      { pattern: /非线性移动/, label: '浮层/标签页“非线性移动”' },
+      { pattern: /查找替换[^\n]*平滑弹出/, label: '查找替换“平滑弹出”' },
+    ];
+
+    for (const [key, schema] of Object.entries(schemas)) {
+      const desc = schema.description ?? '';
+      for (const { pattern, label } of forbiddenPatterns) {
+        assert.doesNotMatch(
+          desc,
+          pattern,
+          `package.json 配置项 ${CONFIG_SECTION}.${key} 不应包含过时描述（${label}）`,
+        );
+      }
+    }
+
+    for (const mod of MODULE_METADATA) {
+      for (const { pattern, label } of forbiddenPatterns) {
+        assert.doesNotMatch(
+          mod.description,
+          pattern,
+          `MODULE_METADATA.${mod.key} 不应包含过时描述（${label}）`,
+        );
+      }
+    }
+
+    for (const { pattern, label } of forbiddenPatterns) {
+      assert.doesNotMatch(
+        readme,
+        pattern,
+        `README.md 不应包含过时描述（${label}）`,
+      );
+    }
+  });
+
+  it('STYLE_PRESETS[].detail 与 README.md 预设表中的 X/15 模块计数应与实际启用模块数一致', () => {
+    const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+    const totalModules = MODULE_METADATA.length;
+
+    for (const preset of STYLE_PRESETS) {
+      const resolved = applyPresetToConfig(DEFAULT_CONFIG, preset);
+      const enabledCount = countEnabledModules(resolved.modules);
+      const expectedRatio = `${enabledCount}/${totalModules}`;
+
+      const detailMatch = /(\d+)\/(\d+)/.exec(preset.detail);
+      assert.ok(
+        detailMatch,
+        `STYLE_PRESETS[${preset.id}].detail 应包含 X/${totalModules} 模块计数`,
+      );
+      assert.equal(
+        `${detailMatch[1]}/${detailMatch[2]}`,
+        expectedRatio,
+        `STYLE_PRESETS[${preset.id}].detail 模块计数与实际启用数不一致`,
+      );
+
+      const presetRowPattern = new RegExp(
+        `^\\|\\s*\\*\\*${escapeRegExp(preset.name)}\\*\\*\\s*\\|.+\\b${escapeRegExp(expectedRatio)}\\b`,
+        'm',
+      );
+      assert.match(
+        readme,
+        presetRowPattern,
+        `README.md 预设表中“${preset.name}”应标注准确的模块计数 ${expectedRatio}`,
+      );
+    }
+  });
+
+  it('README.md 配置表默认值/数值范围与命令表（13 条命令）应与 package.json 严格一致', () => {
+    const pkg = loadPackageManifest();
+    const schemas = loadPackageConfigSchemas();
+    const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+
+    const readmeConfigs = parseReadmeConfigTable(readme);
+    assert.deepEqual(
+      Array.from(readmeConfigs.keys()).sort(),
+      Object.keys(schemas).sort(),
+      'README.md 配置表中的配置键集合应与 package.json 完全一致',
+    );
+
+    for (const [shortKey, schema] of Object.entries(schemas)) {
+      const row = readmeConfigs.get(shortKey);
+      assert.ok(row, `README.md 配置表缺少配置项：${CONFIG_SECTION}.${shortKey}`);
+      assert.deepEqual(
+        row.defaultValue,
+        schema.default,
+        `README.md 配置表 ${CONFIG_SECTION}.${shortKey} 的默认值与 package.json 不一致`,
+      );
+
+      if (
+        schema.type === 'number' &&
+        typeof schema.minimum === 'number' &&
+        typeof schema.maximum === 'number'
+      ) {
+        const rangePattern = new RegExp(
+          `(?<!\\d)${escapeRegExp(String(schema.minimum))}[–-]${escapeRegExp(String(schema.maximum))}(?!\\d)`,
+        );
+        assert.match(
+          row.description,
+          rangePattern,
+          `README.md 配置表 ${CONFIG_SECTION}.${shortKey} 应标注数值范围 ${schema.minimum}–${schema.maximum}`,
+        );
+      }
+    }
+
+    const readmeCommands = parseReadmeCommandTable(readme);
+    assert.equal(pkg.contributes.commands.length, 13);
+    assert.equal(
+      readmeCommands.size,
+      pkg.contributes.commands.length,
+      'README.md 命令表条目数应与 package.json 13 条命令一致',
+    );
+
+    for (const cmd of pkg.contributes.commands) {
+      const expectedName = cmd.category
+        ? `${cmd.category}: ${cmd.title}`
+        : cmd.title;
+      assert.equal(
+        readmeCommands.get(cmd.command),
+        expectedName,
+        `README.md 命令表 ${cmd.command} 的完整命令名称与 package.json 不一致`,
+      );
+    }
   });
 
   it('README.md 应完整覆盖全部 15 个模块键、43 个配置键、13 个命令与 5 套内置预设', () => {

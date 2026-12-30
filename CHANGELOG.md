@@ -4,7 +4,26 @@
 
 ## [Unreleased]
 
-### 状态栏异常优先级、控制面板错误隔离、光标原子批写与外部自定义 CSS 快捷工作流
+### 文档清单对齐、防回归测试强化与自动合入工作流收口
+
+- **对齐文档、清单元数据与现行样式实现**
+  - 同步 `package.json`、`src/config/presets.ts` 与 `README.md` 中的 `modules.tabs` 与 `modules.scrollbar` 模块描述，移除已淘汰的“移动”与“聚焦放大”过时表述，改为准确描述新建入场（`flip` / `scale` / `slide`）、激活脉冲、悬停色效及列表侧滑入场与悬停/聚焦水平位移过渡。
+  - 在 `README.md` 效果预览章节补充经典预览与默认「均衡默认」预设差异说明，逐条校准 6 处预览图注（包含对照 `src/styles/modules/commandPalette.ts` 准确描述查找替换栏的毛玻璃外观与纯合成层入场动效），并同步目录结构测试文件计数（17 个）。
+  - 补齐 `package.json` 中 5 项条件生效配置的生效前置条件与主题降级说明：`teririStyle.cursor.width`（仅作用于线形光标且高对比度不生效）、`teririStyle.cursor.glow`（浅色与高对比度主题自动关闭）、`teririStyle.typography.hoverFontFamily`（依赖 `modules.commandPalette`）、`teririStyle.typography.keywordHighlightSelector`（依赖 `modules.editor` 且浅色与高对比度主题关闭发光）与 `teririStyle.sidebar.showEmojiIndicator`（依赖 `modules.sidebar`）。
+- **强化 Schema 与文档一致性自动化防回归测试**
+  - 扩展 `test/schemaConsistency.test.ts`：在保持 15 模块 / 43 配置项 / 13 条命令契约的基础上，新增 `README.md` 配置表默认值与数值范围解析比对、13 条命令完整名称（`category: title`）一致性校验、`STYLE_PRESETS[].detail` 的 `X/15` 模块计数自动核对、5 项条件生效配置关键词校验，以及过时动效文案防回流断言。
+- **清理自动合入工作流临时自举段**
+  - 精简 `.github/workflows/auto-merge.yml`：移除 PR #27 为首次落地 `workflow_run` 临时保留的 `pull_request` 触发器与 `bootstrap-auto-merge` 任务，将 `concurrency.group` 收敛为 `${{ github.workflow }}-${{ github.event.workflow_run.head_branch }}`，完整保留 `auto-merge` 任务的同仓、分支前缀、机器人作者与 `HEAD_SHA` 安全校验。
+
+### CSS 质量门禁、AST 静态检查、VSIX 校验与 CI/自动合入加固（PR #27）
+
+- **CSS 质量门禁与 AST 静态检查增强**
+  - 强化 `test/cssQuality.test.ts` 的词法级 CSS 质量门禁，覆盖选择器、合成层属性、包含块隔离、多主题语义变量与无障碍降级约束。
+  - 扩展 `scripts/lint.mjs` 与 `test/lint.test.ts` 的 TypeScript AST 静态规范检查，并强化 `scripts/verify-vsix.mjs` 与 `.vscodeignore` 对生产 VSIX 产物完整性与精简度的校验。
+- **CI 与自动合入流水线串联**
+  - 将 `.github/workflows/auto-merge.yml` 改造为基于 `workflow_run`（监听 `workflows: ["CI"]`）的串联自动合入机制，并补充 `HEAD_SHA` 一致性、非草稿状态与机器人身份校验，同步优化 `.github/workflows/ci.yml` 并发控制策略。
+
+### 状态栏异常优先级、控制面板错误隔离、光标原子批写与外部自定义 CSS 快捷工作流（PR #26）
 
 - **状态栏优先级、待重载语义文案与全局集中式文案源对齐**
   - 在 `src/ui/statusBarModel.ts` 中将路径异常（`config.enabled && !snapshot.resolved`）提升至 `pendingReload` 之前，确保路径失效不被待重载态掩盖；并在 `pendingReload` 悬停提示中按启用与注入快照区分“样式已还原”“样式已写入”与“样式变更已提交”。
@@ -19,6 +38,21 @@
   - 新增 `src/styles/customCssTemplate.ts` 生成含公共 `--teriri-*` 变量注释与示例规则的标准中文模板；在 `package.json`、`src/constants.ts` 与 `src/commands/registerCommands.ts` 中注册第 13 条命令 `teririStyle.manageCustomCss`（标题“管理外部自定义 CSS”）。
   - 在 `src/ui/controlPanel.ts` 与 `src/ui/controlPanelModel.ts` 中新增 `manageCustomCssFlow` 并在控制面板与诊断面板补充外部自定义 CSS 直开与管理入口，全面接入 `service.isWebHost()` 守卫。
   - 在 `moreAppearanceFlow` 中补充 `visual.listRowBorderRadius`（0–16px）及三项 `typography.*` 排版配置快捷入口，并在 `src/ui/inputValidation.ts` 新增 `validateFontFamilyInput` 与 `validateCssSelectorInput` 纯函数校验器。
+
+### 高频编辑调试浮层覆盖、主侧边栏毛玻璃与多主题分屏可读性改造（PR #25）
+
+- **高频编辑与调试浮层补齐及查找替换纯合成层入场**
+  - 在 `src/styles/modules/commandPalette.ts` 中为参数提示（`.parameter-hints-widget`）、符号重命名外框（`.rename-box`）、终端与列表简易查找栏（`.simple-find-part`）及调试浮动工具栏（`.debug-toolbar` 非祖先 `::before` 伪元素）补齐毛玻璃与圆角阴影视觉，并为 `div.monaco-editor .find-widget` 等浮层统一补齐 `teririFadeBigIn` / `teririFadeIn` 纯合成层入场动效与 `reducedMotion.ts` 降级注册。
+- **主侧边栏视觉层级与多主题分屏可读性增强**
+  - 在 `src/styles/modules/sidebar.ts`、`src/styles/modules/glassmorphism.ts`、`src/styles/modules/panel.ts`、`src/styles/modules/dialogs.ts`、`src/styles/modules/titleBar.ts` 与 `src/styles/modules/variables.ts` 中完善主侧边栏标题栏柔和毛玻璃与对称边框、纵横向分屏分割线边框、温和半透明输入框底色及深浅色语义令牌。
+  - 在 `src/styles/modules/tabs.ts` 中补充多编辑器分屏非聚焦标签页语义色回退与高对比度内阴影关闭；在 `src/styles/modules/cursor.ts` 中将光标外发光限定至深色非高对比度工作台（浅色与高对比度主题统一关闭外发光）。
+
+### 样式内核新版兼容、纯合成层与零模糊性能收敛及安全清洗加固（PR #24）
+
+- **浮层、列表与动效新版 DOM 兼容及纯合成层收敛**
+  - 在 `src/styles/modules/commandPalette.ts`、`src/styles/modules/scrollbar.ts`、`src/styles/modules/tabs.ts`、`src/styles/modules/chrome.ts`、`src/styles/modules/titleBar.ts`、`src/styles/modules/windowTransition.ts` 与 `src/styles/modules/reducedMotion.ts` 中对齐新版 VS Code 浮层与虚拟列表选择器排除策略，进一步收敛至纯合成层属性与零模糊无额外滤镜开销路径。
+- **主题语义变量重构与 CSS 安全清洗器加固**
+  - 重构 `src/styles/modules/variables.ts` 多主题与高对比度变量派生结构，并加固 `src/styles/sanitizer.ts` 对自定义颜色、字体族与 CSS 选择器的词法级安全清洗逻辑。
 
 ### 多光标定位、全平台界面字体、高对比度光标与浮层包含块兼容性修复（PR #22）
 

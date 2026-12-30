@@ -193,7 +193,7 @@
             "scope": "application",
             "default": true,
             "order": 4,
-            "description": "启用标签页样式与切换动效（新建、移动、激活与悬停标签页动画）。"
+            "description": "启用标签页样式与切换动效（新建入场支持 flip / scale / slide 三种风格、激活脉冲与悬停色效）。"
           },
           "teririStyle.modules.commandPalette": {
             "type": "boolean",
@@ -235,7 +235,7 @@
             "scope": "application",
             "default": true,
             "order": 10,
-            "description": "启用滚动条圆角外观，以及列表渲染侧滑入场与聚焦放大过渡动效。"
+            "description": "启用滚动条圆角外观，以及列表侧滑入场与悬停/聚焦水平位移过渡动效。"
           },
           "teririStyle.modules.panel": {
             "type": "boolean",
@@ -456,14 +456,14 @@
             "minimum": 1,
             "maximum": 8,
             "order": 3,
-            "description": "自定义光标宽度（单位：px，范围 1–8，默认 2；当光标风格为 default 时不生效）。"
+            "description": "自定义光标宽度（单位：px，范围 1–8，默认 2；仅作用于线形光标，当光标风格为 default 或处于高对比度主题时不生效）。"
           },
           "teririStyle.cursor.glow": {
             "type": "boolean",
             "scope": "application",
             "default": false,
             "order": 4,
-            "description": "是否启用光标柔和发光光晕效果（默认关闭，当光标风格为 default 时不生效）。"
+            "description": "是否启用光标柔和发光光晕效果（默认关闭；当光标风格为 default 时不生效，且浅色与高对比度主题下自动关闭）。"
           },
           "teririStyle.cursor.color": {
             "type": "string",
@@ -484,21 +484,21 @@
             "scope": "application",
             "default": "",
             "order": 7,
-            "description": "代码悬停提示框（Hover）使用的字体族；默认留空以继承 VS Code 原生字体。"
+            "description": "代码悬停提示框（Hover）使用的字体族；默认留空以继承 VS Code 原生字体（需开启 modules.commandPalette 模块后生效）。"
           },
           "teririStyle.typography.keywordHighlightSelector": {
             "type": "string",
             "scope": "application",
             "default": "span.mtk8",
             "order": 8,
-            "description": "关键字高亮光效对应的 Token CSS 选择器（不同配色主题的类名可能不同，如 span.mtk4 或 span.mtk8）；留空可禁用关键字光效。"
+            "description": "关键字高亮光效对应的 Token CSS 选择器（不同配色主题的类名可能不同，如 span.mtk4 或 span.mtk8）；留空可禁用关键字光效（需开启 modules.editor 模块后生效，浅色与高对比度主题下自动关闭发光）。"
           },
           "teririStyle.sidebar.showEmojiIndicator": {
             "type": "boolean",
             "scope": "application",
             "default": false,
             "order": 9,
-            "description": "是否在资源管理器选中或悬停文件项右侧显示经典 Emoji 指示图标（🔍 / 👈）。默认关闭以保持文件树简洁对齐，开启后恢复经典装饰。"
+            "description": "是否在资源管理器选中或悬停文件项右侧显示经典 Emoji 指示图标（🔍 / 👈）；需开启 modules.sidebar 模块后生效。默认关闭以保持文件树简洁对齐，开启后恢复经典装饰。"
           }
         }
       },
