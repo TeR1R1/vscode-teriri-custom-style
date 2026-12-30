@@ -18,6 +18,7 @@ export const COMMAND_IDS = {
   previewCss: 'teririStyle.previewCss',
   exportProfile: 'teririStyle.exportProfile',
   importProfile: 'teririStyle.importProfile',
+  manageCustomCss: 'teririStyle.manageCustomCss',
 } as const;
 
 /** 配置变更自动应用防抖延迟（毫秒） */

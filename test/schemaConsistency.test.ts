@@ -237,7 +237,7 @@ describe('文档、更新日志与清单元数据一致性防回归（package.js
     assert.match(customCssPathDesc, /聚焦窗口/);
   });
 
-  it('README.md 应完整覆盖全部 15 个模块键、43 个配置键、12 个命令与 5 套内置预设', () => {
+  it('README.md 应完整覆盖全部 15 个模块键、43 个配置键、13 个命令与 5 套内置预设', () => {
     const pkg = loadPackageManifest();
     const schemas = loadPackageConfigSchemas();
     const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
@@ -258,7 +258,7 @@ describe('文档、更新日志与清单元数据一致性防回归（package.js
       );
     }
 
-    assert.equal(pkg.contributes.commands.length, 12);
+    assert.equal(pkg.contributes.commands.length, 13);
     for (const cmd of pkg.contributes.commands) {
       assert.ok(
         readme.includes(`\`${cmd.command}\``),

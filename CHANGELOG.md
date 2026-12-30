@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### 状态栏异常优先级、控制面板错误隔离、光标原子批写与外部自定义 CSS 快捷工作流
+
+- **状态栏优先级、待重载语义文案与全局集中式文案源对齐**
+  - 在 `src/ui/statusBarModel.ts` 中将路径异常（`config.enabled && !snapshot.resolved`）提升至 `pendingReload` 之前，确保路径失效不被待重载态掩盖；并在 `pendingReload` 悬停提示中按启用与注入快照区分“样式已还原”“样式已写入”与“样式变更已提交”。
+  - 消除 `src/styles/customCssPath.ts` 与 `src/styles/generator.ts` 中外部自定义 CSS 缺失/不可读告警的重复路径拼接；在 `buildPreviewCssDocument` 中通过 `THEME_MODE_OPTIONS` 与 `DETECTED_COLOR_THEME_LABELS` 统一输出中文主题标签；在 `src/config/profile.ts` 复用 `BRAND_SHORT_NAME`、在 `src/services/reloadStrategy.ts` 复用 `BUTTON_LABELS`。
+- **控制面板异常入口路由修正与逐项错误隔离**
+  - 在 `src/ui/controlPanelModel.ts` 中修正 `buildMainMenuItems` 顶部状态项路由：处于 `isUnsupportedHost` 或 `isPathError` 状态时统一指向 `actionId: 'showDiagnostics'`；新增编译期穷举映射 `CONTROL_PANEL_ACTION_OPERATION_NAMES` 与 `getControlPanelActionOperationName`。
+  - 在 `src/ui/controlPanel.ts` 的 `openControlPanel` 分发边界为 `switch (actionId)` 增加独立 `try/catch`，按子操作精确归因调用 `service.reportError` 并在交互式子流程出错后安全回流主菜单。
+- **单色光标原子批写、重置取消回流、状态感知预设占位与命令操作名统一**
+  - 重构 `selectCursorStyleFlow` 切换 `solid` 流程：先收集颜色输入再通过单次 `updateSettingsBatch` 原子写入，避免中途取消留下半改状态或触发二次重载派发；为 `resetConfigFlow` 补齐 `FlowOptions` / `FlowOutcome` 支持，取消重置时可返回主菜单；新增状态感知 `buildPresetPlaceholder(config)`。
+  - 在 `src/ui/copy.ts` 集中定义与 `package.json` 命令标题逐字一致的 `COMMAND_OPERATION_NAMES`，并在 `src/commands/registerCommands.ts` 与 `src/services/styleService.ts` 中统一引用。
+- **外部自定义 CSS 快捷工作流与更多外观排版参数入口**
+  - 新增 `src/styles/customCssTemplate.ts` 生成含公共 `--teriri-*` 变量注释与示例规则的标准中文模板；在 `package.json`、`src/constants.ts` 与 `src/commands/registerCommands.ts` 中注册第 13 条命令 `teririStyle.manageCustomCss`（标题“管理外部自定义 CSS”）。
+  - 在 `src/ui/controlPanel.ts` 与 `src/ui/controlPanelModel.ts` 中新增 `manageCustomCssFlow` 并在控制面板与诊断面板补充外部自定义 CSS 直开与管理入口，全面接入 `service.isWebHost()` 守卫。
+  - 在 `moreAppearanceFlow` 中补充 `visual.listRowBorderRadius`（0–16px）及三项 `typography.*` 排版配置快捷入口，并在 `src/ui/inputValidation.ts` 新增 `validateFontFamilyInput` 与 `validateCssSelectorInput` 纯函数校验器。
+
 ### 多光标定位、全平台界面字体、高对比度光标与浮层包含块兼容性修复（PR #22）
 
 - **修复多光标定位与高对比度主题光标兼容**

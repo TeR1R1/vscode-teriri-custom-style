@@ -18,6 +18,7 @@ import {
 } from '../types';
 import {
   BUTTON_LABELS,
+  COMMAND_OPERATION_NAMES,
   CURSOR_STYLE_OPTIONS,
   CUSTOM_CSS_WATCHER_STATUS_LABELS,
   EnumOptionCopy,
@@ -60,10 +61,43 @@ export type MainMenuActionId =
   | 'selectCursorStyle'
   | 'selectThemeMode'
   | 'moreAppearance'
+  | 'manageCustomCss'
   | 'openSettings'
   | 'resetConfig'
   | 'showDiagnostics'
   | 'previewCss';
+
+/** 控制面板主菜单全部动作的标准中文操作名（编译期穷举校验，与命令面板保持一致） */
+export const CONTROL_PANEL_ACTION_OPERATION_NAMES: Readonly<
+  Record<MainMenuActionId, string>
+> = {
+  toggleEnabled: COMMAND_OPERATION_NAMES.toggleEnabled,
+  reapply: COMMAND_OPERATION_NAMES.reapply,
+  selectPreset: COMMAND_OPERATION_NAMES.selectPreset,
+  toggleModules: COMMAND_OPERATION_NAMES.toggleModules,
+  exportProfile: COMMAND_OPERATION_NAMES.exportProfile,
+  importProfile: COMMAND_OPERATION_NAMES.importProfile,
+  adjustBlur: '调节毛玻璃模糊度',
+  adjustOpacity: '调节背景不透明度',
+  adjustBorderRadius: '调节浮层圆角半径',
+  adjustMotion: '动效开关与时长倍率',
+  selectTabStyle: '切换标签页动效风格',
+  selectCursorStyle: '设置光标风格、颜色与宽度',
+  selectThemeMode: '切换主题适配模式',
+  moreAppearance: '调节更多视觉与排版参数',
+  manageCustomCss: COMMAND_OPERATION_NAMES.manageCustomCss,
+  openSettings: COMMAND_OPERATION_NAMES.openSettings,
+  resetConfig: COMMAND_OPERATION_NAMES.resetConfig,
+  showDiagnostics: '查看路径与状态诊断',
+  previewCss: COMMAND_OPERATION_NAMES.previewCss,
+};
+
+/** 根据主菜单动作 ID 获取对应的标准中文操作名 */
+export function getControlPanelActionOperationName(
+  actionId: MainMenuActionId,
+): string {
+  return CONTROL_PANEL_ACTION_OPERATION_NAMES[actionId];
+}
 
 export interface MainMenuItem extends MenuQuickPickItem {
   actionId?: MainMenuActionId;
@@ -111,10 +145,14 @@ export interface CursorMenuItem extends MenuQuickPickItem {
 }
 
 export type MoreAppearanceActionId =
+  | 'adjustListRowBorderRadius'
   | 'adjustBrightness'
   | 'adjustSaturate'
   | 'selectEasing'
-  | 'toggleEmojiIndicator';
+  | 'toggleEmojiIndicator'
+  | 'editUiFontFamily'
+  | 'editHoverFontFamily'
+  | 'editKeywordHighlightSelector';
 
 export interface MoreAppearanceMenuItem extends MenuQuickPickItem {
   actionId?: MoreAppearanceActionId;
@@ -122,12 +160,24 @@ export interface MoreAppearanceMenuItem extends MenuQuickPickItem {
 
 export type DiagnosticsActionId =
   | 'copyPath'
+  | 'openCustomCss'
+  | 'manageCustomCss'
   | 'previewCss'
   | 'openSettings';
 
 export interface DiagnosticsMenuItem extends MenuQuickPickItem {
   readonly readOnly?: boolean;
   readonly actionId?: DiagnosticsActionId;
+}
+
+export type CustomCssMenuActionId =
+  | 'openCurrent'
+  | 'selectFile'
+  | 'createTemplate'
+  | 'clearPath';
+
+export interface CustomCssMenuItem extends MenuQuickPickItem {
+  readonly actionId?: CustomCssMenuActionId;
 }
 
 export interface ExportPathChoiceItem extends MenuQuickPickItem {
@@ -193,14 +243,17 @@ export function buildMainMenuItems(params: {
 
   let toggleLabel: string;
   let toggleDetail: string;
+  let toggleActionId: MainMenuActionId = 'toggleEnabled';
   if (isUnsupportedHost) {
-    toggleLabel = `$(globe) 当前状态：${STATUS_LABELS.unsupportedHost}`;
-    toggleDetail = UNSUPPORTED_WEB_HOST_MESSAGE;
+    toggleActionId = 'showDiagnostics';
+    toggleLabel = `$(globe) 当前状态：${STATUS_LABELS.unsupportedHost} — 点击查看诊断与预览说明`;
+    toggleDetail = `${UNSUPPORTED_WEB_HOST_MESSAGE} 点击进入诊断视图查看说明或预览 CSS。`;
   } else if (isEffectivelyEnabled) {
     toggleLabel = `$(pass-filled) 当前状态：${STATUS_LABELS.enabled} — 点击禁用并还原`;
     toggleDetail = '禁用全局开关并安全还原原始 workbench.html';
   } else if (isPathError) {
-    toggleLabel = `$(error) 当前状态：${STATUS_LABELS.pathError} — 点击尝试应用或排查路径`;
+    toggleActionId = 'showDiagnostics';
+    toggleLabel = `$(error) 当前状态：${STATUS_LABELS.pathError} — 点击进入路径诊断`;
     toggleDetail = '未能探测到 workbench.html，请点击进入路径诊断或在扩展设置中手动指定路径';
   } else if (isNotInjected) {
     toggleLabel = `$(warning) 当前状态：${STATUS_LABELS.notInjected} — 点击立即应用`;
@@ -234,7 +287,7 @@ export function buildMainMenuItems(params: {
       label: toggleLabel,
       description: pendingSuffix,
       detail: toggleDetail,
-      actionId: 'toggleEnabled',
+      actionId: toggleActionId,
     },
     {
       label: '$(refresh) 重新应用样式',
@@ -319,12 +372,18 @@ export function buildMainMenuItems(params: {
     },
     {
       label: '$(sliders) 更多视觉与动效参数',
-      description: `亮度 ${formatNumberUnit(config.visual.brightness, '%')} · 饱和度 ${formatNumberUnit(config.visual.saturate, '%')} · ${easingLabel}`,
-      detail: '调节背景亮度、背景饱和度、动效缓动曲线与侧边栏 Emoji 指示图标',
+      description: `列表圆角 ${formatNumberUnit(config.visual.listRowBorderRadius, 'px')} · 亮度 ${formatNumberUnit(config.visual.brightness, '%')} · 饱和度 ${formatNumberUnit(config.visual.saturate, '%')} · ${easingLabel}`,
+      detail: '调节列表行圆角、背景亮度与饱和度、动效缓动曲线、侧边栏 Emoji 指示及字体排版参数',
       actionId: 'moreAppearance',
     },
 
     separator('维护与诊断'),
+    {
+      label: `$(file-code) ${COMMAND_OPERATION_NAMES.manageCustomCss}`,
+      description: config.customCssPath.trim() ? '已配置外部文件' : '未配置',
+      detail: '选择已有 CSS 文件、一键新建带变量注释的模板、打开当前文件或清空外部路径',
+      actionId: 'manageCustomCss',
+    },
     {
       label: `$(gear) ${BUTTON_LABELS.openSettings}`,
       detail: '在 VS Code 设置界面中浏览并调整全部配置项',
@@ -351,6 +410,22 @@ export function buildMainMenuItems(params: {
       actionId: 'previewCss',
     },
   ];
+}
+
+/**
+ * 根据当前全局开关与重载策略生成状态感知的预设选择占位文案。
+ */
+export function buildPresetPlaceholder(config: TeririStyleConfig): string {
+  if (!config.enabled) {
+    return '选择一套预设方案（当前全局开关已禁用，将仅保存配置，待启用后生效）';
+  }
+  if (config.reloadStrategy === 'auto') {
+    return '选择一套预设方案并立即应用（将批量写入对应参数并自动重载窗口）';
+  }
+  if (config.reloadStrategy === 'none') {
+    return '选择一套预设方案并立即应用（将批量写入对应参数，需稍后手动重载窗口生效）';
+  }
+  return '选择一套预设方案并立即应用（将批量写入对应参数并提示重载）';
 }
 
 /** 构造预设选择子菜单项（统一 $(check) / $(sparkle) 图标列对齐） */
@@ -550,14 +625,19 @@ export function buildCursorMenuItems(
 
 /**
  * 构造“更多视觉与动效参数”二级子菜单项：
- * - 收拢亮度（visual.brightness）、饱和度（visual.saturate）、缓动曲线（motion.easing）
- *   以及低频侧边栏 Emoji 指示器（sidebar.showEmojiIndicator）。
+ * - 收拢列表行圆角、亮度、饱和度、缓动曲线、低频侧边栏 Emoji 指示器以及 3 项字体与排版配置。
  */
 export function buildMoreAppearanceMenuItems(
   config: TeririStyleConfig,
 ): MoreAppearanceMenuItem[] {
   return [
     separator('视觉增强参数'),
+    {
+      label: '$(list-flat) 调节列表行圆角半径',
+      description: formatNumberUnit(config.visual.listRowBorderRadius, 'px'),
+      detail: '调整资源管理器文件项与命令面板选项等列表行圆角（范围 0–16px）',
+      actionId: 'adjustListRowBorderRadius',
+    },
     {
       label: '$(lightbulb) 调节毛玻璃背景亮度',
       description: formatNumberUnit(config.visual.brightness, '%'),
@@ -588,6 +668,25 @@ export function buildMoreAppearanceMenuItems(
       detail: '控制在资源管理器选中或悬停文件项右侧是否显示经典 Emoji 指示图标',
       actionId: 'toggleEmojiIndicator',
     },
+    separator('字体与排版个性化'),
+    {
+      label: '$(text-size) 设置主界面字体族',
+      description: config.typography.uiFontFamily || '系统默认',
+      detail: '自定义 VS Code 主界面字体族；留空恢复系统默认字体',
+      actionId: 'editUiFontFamily',
+    },
+    {
+      label: `$(symbol-text) 设置${HOVER_WIDGET_TERM}字体族`,
+      description: config.typography.hoverFontFamily || '继承原生字体',
+      detail: `自定义代码${HOVER_WIDGET_TERM}字体族；留空继承 VS Code 原生字体`,
+      actionId: 'editHoverFontFamily',
+    },
+    {
+      label: '$(symbol-keyword) 设置关键字高亮选择器',
+      description: config.typography.keywordHighlightSelector || '已禁用',
+      detail: '设置关键字高亮光效对应的 Token CSS 选择器（如 span.mtk8）；留空可禁用',
+      actionId: 'editKeywordHighlightSelector',
+    },
   ];
 }
 
@@ -602,7 +701,7 @@ export function buildDiagnosticsPlaceholder(
     return '当前为浏览器 Web 宿主，暂不支持本地样式注入；可在下方预览 CSS 或打开扩展设置';
   }
   if (snapshot.resolved) {
-    return '上方为只读诊断状态，下方可执行复制路径、预览 CSS 或打开扩展设置';
+    return '上方为只读诊断状态，下方可执行复制路径、管理外部自定义 CSS、预览 CSS 或打开扩展设置';
   }
   return '未探测到 workbench.html，请选择下方“打开扩展设置”手动指定路径';
 }
@@ -744,6 +843,28 @@ export function buildDiagnosticsMenuItems(params: {
       actionId: 'copyPath',
     });
   }
+  if (!snapshot.unsupportedHost) {
+    if (
+      customCssSnapshot?.configured &&
+      customCssSnapshot.pathValid &&
+      customCssSnapshot.readable
+    ) {
+      actionItems.push({
+        label: '$(go-to-file) 打开当前外部自定义 CSS 文件',
+        description: '在编辑器中直接打开',
+        detail:
+          customCssSnapshot.realTargetPath ??
+          customCssSnapshot.resolvedPath ??
+          customCssSnapshot.configuredPath,
+        actionId: 'openCustomCss',
+      });
+    }
+    actionItems.push({
+      label: `$(file-code) ${COMMAND_OPERATION_NAMES.manageCustomCss}`,
+      detail: '选择已有 CSS 文件、一键新建模板、打开当前文件或清空外部路径',
+      actionId: 'manageCustomCss',
+    });
+  }
   actionItems.push(
     {
       label: '$(code) 预览当前生成的 CSS',
@@ -763,6 +884,58 @@ export function buildDiagnosticsMenuItems(params: {
     separator('快捷诊断操作'),
     ...actionItems,
   ];
+}
+
+/**
+ * 构造“管理外部自定义 CSS”快捷工作流菜单项（不暴露内部配置键名）。
+ */
+export function buildCustomCssMenuItems(
+  customCssSnapshot: CustomCssStatusSnapshot,
+): CustomCssMenuItem[] {
+  const items: CustomCssMenuItem[] = [separator('外部自定义 CSS 快捷操作')];
+
+  if (customCssSnapshot.configured) {
+    const displayPath =
+      customCssSnapshot.realTargetPath ??
+      customCssSnapshot.resolvedPath ??
+      customCssSnapshot.configuredPath ??
+      '';
+    const openDesc = !customCssSnapshot.pathValid
+      ? '路径无效'
+      : customCssSnapshot.readable
+        ? '文件可读 · 点击编辑'
+        : '文件缺失或不可读';
+    items.push({
+      label: '$(go-to-file) 打开当前外部自定义 CSS 文件',
+      description: openDesc,
+      detail: displayPath || undefined,
+      actionId: 'openCurrent',
+    });
+  }
+
+  items.push(
+    {
+      label: '$(folder-opened) 选择已有外部自定义 CSS 文件',
+      detail: '浏览并绑定本地 .css 文件，保存文件后支持聚焦窗口自动防抖联动',
+      actionId: 'selectFile',
+    },
+    {
+      label: '$(new-file) 新建外部自定义 CSS 模板并绑定',
+      detail: '生成含公共样式变量注释与示例规则的标准中文模板并立即在编辑器打开',
+      actionId: 'createTemplate',
+    },
+  );
+
+  if (customCssSnapshot.configured) {
+    items.push({
+      label: '$(trash) 清空外部自定义 CSS 路径',
+      description: '解除当前绑定',
+      detail: '清空已绑定的外部样式路径并按当前配置重新生成样式（不删除磁盘文件）',
+      actionId: 'clearPath',
+    });
+  }
+
+  return items;
 }
 
 /** 构造导出配置档案时的外部路径包含选项（不暴露原始配置键名） */
@@ -905,6 +1078,16 @@ export const BORDER_RADIUS_PRESETS: readonly NumberPresetOption[] = [
   { label: '16px（柔和圆角）', value: 16 },
   { label: '20px（大圆角）', value: 20 },
   { label: '24px（极致圆润）', value: 24 },
+] as const;
+
+export const LIST_ROW_BORDER_RADIUS_PRESETS: readonly NumberPresetOption[] = [
+  { label: '0px（直角列表）', value: 0 },
+  { label: '2px（极微圆角）', value: 2 },
+  { label: '4px（均衡默认）', value: 4 },
+  { label: '6px（轻柔圆角）', value: 6 },
+  { label: '8px（现代卡片感）', value: 8 },
+  { label: '12px（大圆角）', value: 12 },
+  { label: '16px（最大圆角）', value: 16 },
 ] as const;
 
 export const BRIGHTNESS_PRESETS: readonly NumberPresetOption[] = [

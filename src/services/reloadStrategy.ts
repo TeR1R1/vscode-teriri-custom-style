@@ -1,8 +1,9 @@
 import { ReloadStrategy } from '../types';
+import { BUTTON_LABELS } from '../ui/copy';
 
 /** 重载确认通知操作按钮文案 */
-export const RELOAD_NOW_BUTTON = '立即重载窗口';
-export const RELOAD_LATER_BUTTON = '稍后手动重载';
+export const RELOAD_NOW_BUTTON = BUTTON_LABELS.reloadNow;
+export const RELOAD_LATER_BUTTON = BUTTON_LABELS.reloadLater;
 
 /** 非阻塞重载策略派发器的可注入外部依赖（便于单元测试脱离 VS Code 运行时） */
 export interface ReloadStrategyDeps {

@@ -4,14 +4,16 @@ import { StyleService } from '../services/styleService';
 import {
   exportProfileFlow,
   importProfileFlow,
+  manageCustomCssFlow,
   openControlPanel,
   resetConfigFlow,
   selectPresetFlow,
   toggleModulesFlow,
 } from '../ui/controlPanel';
+import { COMMAND_OPERATION_NAMES } from '../ui/copy';
 
 /**
- * 注册扩展全部 12 条命令，并统一托管到 ExtensionContext.subscriptions。
+ * 注册扩展全部 13 条命令，并统一托管到 ExtensionContext.subscriptions。
  */
 export function registerCommands(
   context: vscode.ExtensionContext,
@@ -31,41 +33,64 @@ export function registerCommands(
     });
 
   context.subscriptions.push(
-    register(COMMAND_IDS.openControlPanel, '打开快捷控制面板', () =>
-      openControlPanel(service),
+    register(
+      COMMAND_IDS.openControlPanel,
+      COMMAND_OPERATION_NAMES.openControlPanel,
+      () => openControlPanel(service),
     ),
-    register(COMMAND_IDS.toggleEnabled, '切换启用状态', () =>
-      service.toggleEnabled(),
+    register(
+      COMMAND_IDS.toggleEnabled,
+      COMMAND_OPERATION_NAMES.toggleEnabled,
+      () => service.toggleEnabled(),
     ),
-    register(COMMAND_IDS.selectPreset, '切换预设方案', () =>
-      selectPresetFlow(service),
+    register(
+      COMMAND_IDS.selectPreset,
+      COMMAND_OPERATION_NAMES.selectPreset,
+      () => selectPresetFlow(service),
     ),
-    register(COMMAND_IDS.toggleModules, '快速开关样式模块', () =>
-      toggleModulesFlow(service),
+    register(
+      COMMAND_IDS.toggleModules,
+      COMMAND_OPERATION_NAMES.toggleModules,
+      () => toggleModulesFlow(service),
     ),
-    register(COMMAND_IDS.enable, '启用', () =>
+    register(COMMAND_IDS.enable, COMMAND_OPERATION_NAMES.enable, () =>
       service.applyCurrentStyle({ forceEnableSetting: true }),
     ),
-    register(COMMAND_IDS.disable, '禁用与还原', () =>
+    register(COMMAND_IDS.disable, COMMAND_OPERATION_NAMES.disable, () =>
       service.disableAndRestore({ updateEnabledSetting: true }),
     ),
-    register(COMMAND_IDS.reapply, '重新应用', () =>
+    register(COMMAND_IDS.reapply, COMMAND_OPERATION_NAMES.reapply, () =>
       service.applyCurrentStyle({ forceEnableSetting: false }),
     ),
-    register(COMMAND_IDS.resetConfig, '恢复默认配置', () =>
-      resetConfigFlow(service),
+    register(
+      COMMAND_IDS.resetConfig,
+      COMMAND_OPERATION_NAMES.resetConfig,
+      () => resetConfigFlow(service),
     ),
-    register(COMMAND_IDS.openSettings, '打开扩展设置', () =>
-      service.openSettings(),
+    register(
+      COMMAND_IDS.openSettings,
+      COMMAND_OPERATION_NAMES.openSettings,
+      () => service.openSettings(),
     ),
-    register(COMMAND_IDS.previewCss, '预览当前生成的 CSS', () =>
-      service.previewGeneratedCss(),
+    register(
+      COMMAND_IDS.previewCss,
+      COMMAND_OPERATION_NAMES.previewCss,
+      () => service.previewGeneratedCss(),
     ),
-    register(COMMAND_IDS.exportProfile, '导出配置档案', () =>
-      exportProfileFlow(service),
+    register(
+      COMMAND_IDS.exportProfile,
+      COMMAND_OPERATION_NAMES.exportProfile,
+      () => exportProfileFlow(service),
     ),
-    register(COMMAND_IDS.importProfile, '导入配置档案', () =>
-      importProfileFlow(service),
+    register(
+      COMMAND_IDS.importProfile,
+      COMMAND_OPERATION_NAMES.importProfile,
+      () => importProfileFlow(service),
+    ),
+    register(
+      COMMAND_IDS.manageCustomCss,
+      COMMAND_OPERATION_NAMES.manageCustomCss,
+      () => manageCustomCssFlow(service),
     ),
   );
 }

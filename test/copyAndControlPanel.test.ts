@@ -3,6 +3,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { COMMAND_IDS } from '../src/constants';
 import { DEFAULT_CONFIG } from '../src/config/defaults';
 import { createMapConfigReader, parseConfig } from '../src/config/parser';
 import {
@@ -12,10 +13,12 @@ import {
   STYLE_PRESETS,
 } from '../src/config/presets';
 import { parseProfileJson } from '../src/config/profile';
+import { buildCustomCssTemplate } from '../src/styles/customCssTemplate';
 import { buildPreviewCssDocument, generateCss } from '../src/styles/generator';
 import {
   BLUR_PRESETS,
   buildCursorMenuItems,
+  buildCustomCssMenuItems,
   buildDiagnosticsMenuItems,
   buildDiagnosticsPlaceholder,
   buildEnumMenuItems,
@@ -29,11 +32,17 @@ import {
   buildMotionMenuItems,
   buildNumberMenuItems,
   buildPresetMenuItems,
+  buildPresetPlaceholder,
+  CONTROL_PANEL_ACTION_OPERATION_NAMES,
   CURSOR_WIDTH_PRESETS,
+  getControlPanelActionOperationName,
+  LIST_ROW_BORDER_RADIUS_PRESETS,
+  MainMenuActionId,
 } from '../src/ui/controlPanelModel';
 import {
   BRAND_PREFIX,
   BUTTON_LABELS,
+  COMMAND_OPERATION_NAMES,
   formatApplySummary,
   formatErrorNotification,
   formatModuleCount,
@@ -491,17 +500,35 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
     assert.equal(CURSOR_WIDTH_PRESETS[0].value, 1);
     assert.equal(CURSOR_WIDTH_PRESETS[CURSOR_WIDTH_PRESETS.length - 1].value, 8);
 
-    // 7. 更多视觉与动效参数子菜单（覆盖亮度、饱和度、缓动曲线与 Emoji 开关）
+    // 7. 更多视觉与动效参数子菜单（覆盖列表行圆角、亮度、饱和度、缓动曲线、Emoji 开关与 3 项排版入口，且不暴露内部键名）
     const moreItems = buildMoreAppearanceMenuItems(DEFAULT_CONFIG);
     const moreActions = moreItems.map((i) => i.actionId).filter(Boolean);
     assert.deepEqual(moreActions, [
+      'adjustListRowBorderRadius',
       'adjustBrightness',
       'adjustSaturate',
       'selectEasing',
       'toggleEmojiIndicator',
+      'editUiFontFamily',
+      'editHoverFontFamily',
+      'editKeywordHighlightSelector',
     ]);
+    for (const item of moreItems) {
+      const combined = `${item.label} ${item.description ?? ''} ${item.detail ?? ''}`;
+      assert.doesNotMatch(
+        combined,
+        /\b(?:visual|motion|modules|cursor|sidebar|typography)\.[a-zA-Z]+\b/,
+        `更多视觉与动效参数子菜单不应暴露内部配置键：${combined}`,
+      );
+    }
+    assert.equal(LIST_ROW_BORDER_RADIUS_PRESETS[0].value, 0);
+    assert.equal(
+      LIST_ROW_BORDER_RADIUS_PRESETS[LIST_ROW_BORDER_RADIUS_PRESETS.length - 1]
+        .value,
+      16,
+    );
 
-    // 8. 诊断子菜单（只读与操作两组分离，全局开关与模块计数独立成项，不混入备份文件）
+    // 8. 诊断子菜单（只读与操作两组分离，全局开关与模块计数独立成项，包含外部 CSS 管理入口）
     const diagItems = buildDiagnosticsMenuItems({
       config: DEFAULT_CONFIG,
       snapshot: resolvedSnapshot,
@@ -519,6 +546,10 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
     assert.match(globalItem.description ?? '', /14\/15/);
     const copyPathItem = diagItems.find((i) => i.actionId === 'copyPath');
     assert.ok(copyPathItem && copyPathItem.readOnly !== true);
+    const manageCustomCssDiagItem = diagItems.find(
+      (i) => i.actionId === 'manageCustomCss',
+    );
+    assert.ok(manageCustomCssDiagItem);
 
     // 9. 导出与导入路径选项对称且不暴露 customCssPath 键名
     const exportItems = buildExportPathChoiceItems('/tmp/custom.css');
@@ -595,6 +626,14 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
     assert.match(cssStatusItem.description ?? '', /监听中/);
     assert.match(cssStatusItem.detail ?? '', /解析路径：\/home\/user\/dotfiles\/link\.css/);
     assert.match(cssStatusItem.detail ?? '', /真实目标：\/home\/user\/repo\/real\.css/);
+    assert.ok(
+      watchingDiag.some((i) => i.actionId === 'openCustomCss'),
+      '外部 CSS 可读时诊断面板应提供直开入口',
+    );
+    assert.ok(
+      watchingDiag.some((i) => i.actionId === 'manageCustomCss'),
+      '桌面端诊断面板应提供管理外部自定义 CSS 入口',
+    );
 
     // 诊断面板：存在监听错误或重试状态时展示异常详情项且不暴露内部配置键
     const errorDiag = buildDiagnosticsMenuItems({
@@ -651,6 +690,201 @@ describe('控制面板纯构造器与 QuickPick 导航（ui/controlPanelModel & 
     });
     assert.match(missingPlaceholder, /未探测到 workbench\.html/);
     assert.match(missingPlaceholder, /打开扩展设置/);
+  });
+
+  it('主菜单顶部状态项在 5 种状态下路由契约严格一致，且命令与控制面板操作名映射完备', () => {
+    // 1. 路径异常 -> showDiagnostics
+    const pathErrorItems = buildMainMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: {
+        resolved: false,
+        isPatched: false,
+        hasBackup: false,
+        errorMessage: '未找到目标文件',
+      },
+      pendingReload: false,
+    });
+    const pathErrorTop = pathErrorItems.find((i) => i.actionId !== undefined);
+    assert.equal(pathErrorTop?.actionId, 'showDiagnostics');
+    assert.match(pathErrorTop?.label ?? '', /路径异常 — 点击进入路径诊断/);
+
+    // 2. Web 宿主 -> showDiagnostics
+    const webHostItems = buildMainMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: {
+        resolved: false,
+        isPatched: false,
+        hasBackup: false,
+        unsupportedHost: true,
+      },
+      pendingReload: false,
+    });
+    const webHostTop = webHostItems.find((i) => i.actionId !== undefined);
+    assert.equal(webHostTop?.actionId, 'showDiagnostics');
+    assert.match(webHostTop?.label ?? '', /不支持 Web 宿主/);
+
+    // 3. 已启用 / 未注入 / 已禁用 -> toggleEnabled
+    const enabledTop = buildMainMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: resolvedSnapshot,
+      pendingReload: false,
+    }).find((i) => i.actionId !== undefined);
+    assert.equal(enabledTop?.actionId, 'toggleEnabled');
+
+    const notInjectedTop = buildMainMenuItems({
+      config: DEFAULT_CONFIG,
+      snapshot: { ...resolvedSnapshot, isPatched: false },
+      pendingReload: false,
+    }).find((i) => i.actionId !== undefined);
+    assert.equal(notInjectedTop?.actionId, 'toggleEnabled');
+
+    const disabledTop = buildMainMenuItems({
+      config: { ...DEFAULT_CONFIG, enabled: false },
+      snapshot: { ...resolvedSnapshot, isPatched: false },
+      pendingReload: false,
+    }).find((i) => i.actionId !== undefined);
+    assert.equal(disabledTop?.actionId, 'toggleEnabled');
+
+    // 4. COMMAND_OPERATION_NAMES 与 package.json 全部 13 条命令标题逐条严格一致
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'),
+    ) as {
+      contributes: { commands: Array<{ command: string; title: string }> };
+    };
+    const commandKeys = Object.keys(COMMAND_IDS) as Array<
+      keyof typeof COMMAND_IDS
+    >;
+    assert.equal(commandKeys.length, 13);
+    assert.equal(Object.keys(COMMAND_OPERATION_NAMES).length, 13);
+    for (const key of commandKeys) {
+      const cmdId = COMMAND_IDS[key];
+      const pkgCmd = pkg.contributes.commands.find(
+        (item) => item.command === cmdId,
+      );
+      assert.ok(pkgCmd, `package.json 缺少命令：${cmdId}`);
+      assert.equal(
+        COMMAND_OPERATION_NAMES[key],
+        pkgCmd.title,
+        `COMMAND_OPERATION_NAMES.${key} 应与 package.json 标题一致`,
+      );
+    }
+
+    // 5. CONTROL_PANEL_ACTION_OPERATION_NAMES 覆盖全部 19 项主菜单动作且非空、无品牌前缀重复
+    const expectedActions: MainMenuActionId[] = [
+      'toggleEnabled',
+      'reapply',
+      'selectPreset',
+      'toggleModules',
+      'exportProfile',
+      'importProfile',
+      'adjustBlur',
+      'adjustOpacity',
+      'adjustBorderRadius',
+      'adjustMotion',
+      'selectTabStyle',
+      'selectCursorStyle',
+      'selectThemeMode',
+      'moreAppearance',
+      'manageCustomCss',
+      'openSettings',
+      'resetConfig',
+      'showDiagnostics',
+      'previewCss',
+    ];
+    assert.equal(
+      Object.keys(CONTROL_PANEL_ACTION_OPERATION_NAMES).length,
+      expectedActions.length,
+    );
+    for (const actionId of expectedActions) {
+      const opName = getControlPanelActionOperationName(actionId);
+      assert.ok(typeof opName === 'string' && opName.trim().length > 0);
+      assert.equal(opName.startsWith(BRAND_PREFIX), false);
+    }
+    assert.equal(
+      CONTROL_PANEL_ACTION_OPERATION_NAMES.importProfile,
+      COMMAND_OPERATION_NAMES.importProfile,
+    );
+    assert.equal(
+      CONTROL_PANEL_ACTION_OPERATION_NAMES.reapply,
+      COMMAND_OPERATION_NAMES.reapply,
+    );
+    assert.equal(
+      CONTROL_PANEL_ACTION_OPERATION_NAMES.resetConfig,
+      COMMAND_OPERATION_NAMES.resetConfig,
+    );
+    assert.equal(
+      CONTROL_PANEL_ACTION_OPERATION_NAMES.manageCustomCss,
+      COMMAND_OPERATION_NAMES.manageCustomCss,
+    );
+  });
+
+  it('buildPresetPlaceholder 应按全局开关与重载策略返回准确的状态感知文案', () => {
+    const disabledText = buildPresetPlaceholder({
+      ...DEFAULT_CONFIG,
+      enabled: false,
+    });
+    assert.match(disabledText, /仅保存配置/);
+
+    const autoText = buildPresetPlaceholder({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      reloadStrategy: 'auto',
+    });
+    assert.match(autoText, /自动重载窗口/);
+
+    const noneText = buildPresetPlaceholder({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      reloadStrategy: 'none',
+    });
+    assert.match(noneText, /手动重载窗口/);
+
+    const promptText = buildPresetPlaceholder({
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      reloadStrategy: 'prompt',
+    });
+    assert.match(promptText, /提示重载/);
+  });
+
+  it('buildCustomCssTemplate 与 buildCustomCssMenuItems 应提供完整中文模板与外部 CSS 快捷动作', () => {
+    const template = buildCustomCssTemplate();
+    assert.match(template, /--teriri-blur/);
+    assert.match(template, /--teriri-radius/);
+    assert.match(template, /--teriri-list-radius/);
+    assert.match(template, /--teriri-surface-bg/);
+    assert.match(template, /--teriri-easing/);
+
+    const unconfiguredItems = buildCustomCssMenuItems({
+      configured: false,
+      pathValid: true,
+      readable: false,
+      watcherStatus: 'idle',
+      retryCount: 0,
+    });
+    assert.deepEqual(
+      unconfiguredItems.map((i) => i.actionId).filter(Boolean),
+      ['selectFile', 'createTemplate'],
+    );
+
+    const configuredItems = buildCustomCssMenuItems({
+      configured: true,
+      configuredPath: '~/custom.css',
+      resolvedPath: '/home/user/custom.css',
+      realTargetPath: '/home/user/custom.css',
+      pathValid: true,
+      readable: true,
+      watcherStatus: 'watching',
+      retryCount: 0,
+    });
+    assert.deepEqual(
+      configuredItems.map((i) => i.actionId).filter(Boolean),
+      ['openCurrent', 'selectFile', 'createTemplate', 'clearPath'],
+    );
+    for (const item of configuredItems) {
+      const combined = `${item.label} ${item.description ?? ''} ${item.detail ?? ''}`;
+      assert.doesNotMatch(combined, /\bcustomCssPath\b/);
+    }
   });
 
   it('buildImportNoChangeNotice 应按是否存在非法键区分 warning/info 级别、补齐句末句号且避免括号嵌套', () => {

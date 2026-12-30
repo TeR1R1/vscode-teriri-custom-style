@@ -32,6 +32,7 @@ import {
 } from '../types';
 import {
   BUTTON_LABELS,
+  COMMAND_OPERATION_NAMES,
   formatApplySummary,
   formatErrorNotification,
   formatNotification,
@@ -740,9 +741,11 @@ export class StyleService implements vscode.Disposable {
           }
         })
         .catch((error) => {
-          void this.reportError(error, '重新应用样式').catch(() => {
-            // 忽略错误弹窗自身异常，避免产生未处理的 Promise 拒绝
-          });
+          void this.reportError(error, COMMAND_OPERATION_NAMES.reapply).catch(
+            () => {
+              // 忽略错误弹窗自身异常，避免产生未处理的 Promise 拒绝
+            },
+          );
         });
 
       return true;

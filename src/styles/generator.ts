@@ -13,10 +13,13 @@ import {
 } from '../types';
 import {
   BRAND_FULL_NAME,
+  DETECTED_COLOR_THEME_LABELS,
   EXTRA_SECTION_LABELS,
   formatModuleCount,
   formatToggleStatus,
+  getEnumOptionLabel,
   MODULE_LABEL_MAP,
+  THEME_MODE_OPTIONS,
 } from '../ui/copy';
 import {
   buildActivityBarModule,
@@ -183,8 +186,10 @@ export function generateCss(
       const targetReadPath = resolved.realTargetPath ?? resolved.resolvedPath!;
       const displayPath = resolved.resolvedPath ?? targetReadPath;
       if (!resolved.exists || !resolved.readable) {
-        const detail = resolved.errorMessage ?? '目标文件不可读。';
-        warnings.push(`未能读取外部自定义 CSS 文件（${displayPath}）：${detail}`);
+        warnings.push(
+          resolved.errorMessage ??
+            `未能读取外部自定义 CSS 文件（${displayPath}）：目标文件不可读。`,
+        );
       } else {
         try {
           const fileContent = fs.readFileSync(targetReadPath, 'utf8').trim();
@@ -230,13 +235,17 @@ export function buildPreviewCssDocument(
   options: GenerateCssOptions = {},
 ): PreviewCssDocumentResult {
   const generated = generateCss(config, options);
+  const themeModeLabel = getEnumOptionLabel(
+    THEME_MODE_OPTIONS,
+    config.theme.mode,
+  );
   const detectedThemeLabel = options.detectedColorTheme
-    ? `（当前探测：${options.detectedColorTheme}）`
+    ? `（当前探测：${DETECTED_COLOR_THEME_LABELS[options.detectedColorTheme]}）`
     : '';
   const themeLine =
     config.theme.mode === 'auto'
-      ? `auto${detectedThemeLabel}`
-      : config.theme.mode;
+      ? `${themeModeLabel}${detectedThemeLabel}`
+      : themeModeLabel;
   const modulesLine =
     generated.enabledModules.length > 0
       ? generated.enabledModules.map((key) => MODULE_LABEL_MAP[key]).join('、')

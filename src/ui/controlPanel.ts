@@ -12,6 +12,11 @@ import {
   serializeProfile,
 } from '../config/profile';
 import { StyleService } from '../services/styleService';
+import { resolveAndValidateCustomCssPath } from '../styles/customCssPath';
+import {
+  buildCustomCssTemplate,
+  DEFAULT_CUSTOM_CSS_FILENAME,
+} from '../styles/customCssTemplate';
 import {
   MotionEasing,
   TabAnimationStyle,
@@ -19,20 +24,24 @@ import {
 } from '../types';
 import {
   BUTTON_LABELS,
+  COMMAND_OPERATION_NAMES,
   CURSOR_STYLE_OPTIONS,
   formatNotification,
   formatNumberUnit,
   formatTitle,
   getEnumOptionLabel,
+  HOVER_WIDGET_TERM,
   MOTION_EASING_OPTIONS,
   TAB_STYLE_OPTIONS,
   THEME_MODE_OPTIONS,
+  UNSUPPORTED_WEB_HOST_MESSAGE,
 } from './copy';
 import {
   BLUR_PRESETS,
   BORDER_RADIUS_PRESETS,
   BRIGHTNESS_PRESETS,
   buildCursorMenuItems,
+  buildCustomCssMenuItems,
   buildDiagnosticsMenuItems,
   buildDiagnosticsPlaceholder,
   buildEnumMenuItems,
@@ -46,15 +55,23 @@ import {
   buildMotionMenuItems,
   buildNumberMenuItems,
   buildPresetMenuItems,
+  buildPresetPlaceholder,
   CURSOR_WIDTH_PRESETS,
+  getControlPanelActionOperationName,
+  LIST_ROW_BORDER_RADIUS_PRESETS,
+  MainMenuActionId,
   NumberPresetOption,
   OPACITY_PRESETS,
   SATURATE_PRESETS,
 } from './controlPanelModel';
 import {
   parseValidatedCssColorInput,
+  parseValidatedCssSelectorInput,
+  parseValidatedFontFamilyInput,
   parseValidatedNumberInput,
   validateCssColorInput,
+  validateCssSelectorInput,
+  validateFontFamilyInput,
   validateNumberInput,
 } from './inputValidation';
 import {
@@ -70,8 +87,16 @@ export interface FlowOptions {
 
 export type FlowOutcome = 'back' | 'done' | 'cancelled';
 
+/** 一次性终结动作集合（报错后直接退出面板，不再回流主菜单） */
+const TERMINAL_PANEL_ACTIONS: ReadonlySet<MainMenuActionId> = new Set([
+  'toggleEnabled',
+  'reapply',
+  'openSettings',
+  'previewCss',
+]);
+
 /**
- * 一站式快捷控制面板（QuickPick 主菜单，支持子菜单返回导航与实时刷新摘要）
+ * 一站式快捷控制面板（QuickPick 主菜单，支持子菜单返回导航、逐项错误隔离与实时刷新摘要）
  */
 export async function openControlPanel(service: StyleService): Promise<void> {
   while (true) {
@@ -98,91 +123,105 @@ export async function openControlPanel(service: StyleService): Promise<void> {
     const actionId = picked.item.actionId;
     let outcome: FlowOutcome = 'done';
 
-    switch (actionId) {
-      case 'toggleEnabled':
-        await service.toggleEnabled();
+    try {
+      switch (actionId) {
+        case 'toggleEnabled':
+          await service.toggleEnabled();
+          return;
+        case 'reapply':
+          await service.applyCurrentStyle({ reasonLabel: '手动重新应用' });
+          return;
+        case 'selectPreset':
+          outcome = await selectPresetFlow(service, { allowBack: true });
+          break;
+        case 'toggleModules':
+          outcome = await toggleModulesFlow(service, { allowBack: true });
+          break;
+        case 'exportProfile':
+          outcome = await exportProfileFlow(service, { allowBack: true });
+          break;
+        case 'importProfile':
+          outcome = await importProfileFlow(service, { allowBack: true });
+          break;
+        case 'adjustBlur':
+          outcome = await adjustNumberSetting(service, {
+            title: formatTitle('调节毛玻璃模糊度'),
+            paramLabel: '毛玻璃模糊度',
+            configKey: 'visual.blur',
+            unit: 'px',
+            min: 0,
+            max: 40,
+            current: config.visual.blur,
+            presets: BLUR_PRESETS,
+            allowBack: true,
+          });
+          break;
+        case 'adjustOpacity':
+          outcome = await adjustNumberSetting(service, {
+            title: formatTitle('调节背景不透明度'),
+            paramLabel: '背景不透明度',
+            configKey: 'visual.opacity',
+            unit: '',
+            min: 0,
+            max: 1,
+            current: config.visual.opacity,
+            presets: OPACITY_PRESETS,
+            allowBack: true,
+          });
+          break;
+        case 'adjustBorderRadius':
+          outcome = await adjustNumberSetting(service, {
+            title: formatTitle('调节浮层圆角半径'),
+            paramLabel: '浮层圆角半径',
+            configKey: 'visual.borderRadius',
+            unit: 'px',
+            min: 0,
+            max: 28,
+            current: config.visual.borderRadius,
+            presets: BORDER_RADIUS_PRESETS,
+            allowBack: true,
+          });
+          break;
+        case 'adjustMotion':
+          outcome = await adjustMotionFlow(service, { allowBack: true });
+          break;
+        case 'selectTabStyle':
+          outcome = await selectTabStyleFlow(service, { allowBack: true });
+          break;
+        case 'selectCursorStyle':
+          outcome = await selectCursorStyleFlow(service, { allowBack: true });
+          break;
+        case 'selectThemeMode':
+          outcome = await selectThemeModeFlow(service, { allowBack: true });
+          break;
+        case 'moreAppearance':
+          outcome = await moreAppearanceFlow(service, { allowBack: true });
+          break;
+        case 'manageCustomCss':
+          outcome = await manageCustomCssFlow(service, { allowBack: true });
+          break;
+        case 'openSettings':
+          await service.openSettings();
+          return;
+        case 'resetConfig':
+          outcome = await resetConfigFlow(service, { allowBack: true });
+          break;
+        case 'showDiagnostics':
+          outcome = await showDiagnosticsFlow(service, { allowBack: true });
+          break;
+        case 'previewCss':
+          await service.previewGeneratedCss();
+          return;
+      }
+    } catch (error) {
+      await service.reportError(
+        error,
+        getControlPanelActionOperationName(actionId),
+      );
+      if (TERMINAL_PANEL_ACTIONS.has(actionId)) {
         return;
-      case 'reapply':
-        await service.applyCurrentStyle({ reasonLabel: '手动重新应用' });
-        return;
-      case 'selectPreset':
-        outcome = await selectPresetFlow(service, { allowBack: true });
-        break;
-      case 'toggleModules':
-        outcome = await toggleModulesFlow(service, { allowBack: true });
-        break;
-      case 'exportProfile':
-        outcome = await exportProfileFlow(service, { allowBack: true });
-        break;
-      case 'importProfile':
-        outcome = await importProfileFlow(service, { allowBack: true });
-        break;
-      case 'adjustBlur':
-        outcome = await adjustNumberSetting(service, {
-          title: formatTitle('调节毛玻璃模糊度'),
-          paramLabel: '毛玻璃模糊度',
-          configKey: 'visual.blur',
-          unit: 'px',
-          min: 0,
-          max: 40,
-          current: config.visual.blur,
-          presets: BLUR_PRESETS,
-          allowBack: true,
-        });
-        break;
-      case 'adjustOpacity':
-        outcome = await adjustNumberSetting(service, {
-          title: formatTitle('调节背景不透明度'),
-          paramLabel: '背景不透明度',
-          configKey: 'visual.opacity',
-          unit: '',
-          min: 0,
-          max: 1,
-          current: config.visual.opacity,
-          presets: OPACITY_PRESETS,
-          allowBack: true,
-        });
-        break;
-      case 'adjustBorderRadius':
-        outcome = await adjustNumberSetting(service, {
-          title: formatTitle('调节浮层圆角半径'),
-          paramLabel: '浮层圆角半径',
-          configKey: 'visual.borderRadius',
-          unit: 'px',
-          min: 0,
-          max: 28,
-          current: config.visual.borderRadius,
-          presets: BORDER_RADIUS_PRESETS,
-          allowBack: true,
-        });
-        break;
-      case 'adjustMotion':
-        outcome = await adjustMotionFlow(service, { allowBack: true });
-        break;
-      case 'selectTabStyle':
-        outcome = await selectTabStyleFlow(service, { allowBack: true });
-        break;
-      case 'selectCursorStyle':
-        outcome = await selectCursorStyleFlow(service, { allowBack: true });
-        break;
-      case 'selectThemeMode':
-        outcome = await selectThemeModeFlow(service, { allowBack: true });
-        break;
-      case 'moreAppearance':
-        outcome = await moreAppearanceFlow(service, { allowBack: true });
-        break;
-      case 'openSettings':
-        await service.openSettings();
-        return;
-      case 'resetConfig':
-        await resetConfigFlow(service);
-        return;
-      case 'showDiagnostics':
-        outcome = await showDiagnosticsFlow(service, { allowBack: true });
-        break;
-      case 'previewCss':
-        await service.previewGeneratedCss();
-        return;
+      }
+      outcome = 'back';
     }
 
     if (outcome !== 'back') {
@@ -205,7 +244,7 @@ export async function selectPresetFlow(
 
   const picked = await showSingleQuickPick(items, {
     title: formatTitle('切换预设方案'),
-    placeHolder: '选择一套预设方案并立即应用（将批量写入对应参数并提示重载）',
+    placeHolder: buildPresetPlaceholder(config),
     showBackButton: allowBack,
     matchOnDescription: true,
     matchOnDetail: true,
@@ -421,7 +460,11 @@ export async function importProfileFlow(
 /**
  * 恢复默认配置确认流程
  */
-export async function resetConfigFlow(service: StyleService): Promise<void> {
+export async function resetConfigFlow(
+  service: StyleService,
+  options: FlowOptions = {},
+): Promise<FlowOutcome> {
+  const allowBack = options.allowBack ?? false;
   const confirmBtn = BUTTON_LABELS.confirmReset;
   const choice = await vscode.window.showWarningMessage(
     formatNotification(
@@ -431,9 +474,196 @@ export async function resetConfigFlow(service: StyleService): Promise<void> {
     confirmBtn,
   );
   if (choice !== confirmBtn) {
-    return;
+    return allowBack ? 'back' : 'cancelled';
   }
   await service.resetAllSettings();
+  return 'done';
+}
+
+/**
+ * 在编辑器中打开当前配置的外部自定义 CSS 文件（含 Web 宿主守卫与符号链接真实路径解析）。
+ */
+async function openCurrentCustomCssFile(
+  service: StyleService,
+): Promise<boolean> {
+  if (service.isWebHost()) {
+    void Promise.resolve(
+      vscode.window.showWarningMessage(
+        formatNotification(UNSUPPORTED_WEB_HOST_MESSAGE),
+      ),
+    ).catch(() => {
+      // 忽略告警通知自身异常
+    });
+    return false;
+  }
+
+  const config = service.readConfig();
+  const resolved = resolveAndValidateCustomCssPath(config.customCssPath);
+  if (!resolved.ok || !resolved.exists || !resolved.readable) {
+    void Promise.resolve(
+      vscode.window.showWarningMessage(
+        formatNotification(
+          resolved.errorMessage ??
+            '当前外部自定义 CSS 文件不存在或不可读，请新建模板或重新选择文件。',
+        ),
+      ),
+    ).catch(() => {
+      // 忽略告警通知自身异常
+    });
+    return false;
+  }
+
+  const targetPath = resolved.realTargetPath ?? resolved.resolvedPath!;
+  const doc = await vscode.workspace.openTextDocument(
+    vscode.Uri.file(targetPath),
+  );
+  await vscode.window.showTextDocument(doc, { preview: false });
+  return true;
+}
+
+/**
+ * 外部自定义 CSS 快捷管理工作流（选择已有文件、新建模板并绑定、直接打开或清空路径）。
+ */
+export async function manageCustomCssFlow(
+  service: StyleService,
+  options: FlowOptions = {},
+): Promise<FlowOutcome> {
+  const allowBack = options.allowBack ?? false;
+  if (service.isWebHost()) {
+    void Promise.resolve(
+      vscode.window.showWarningMessage(
+        formatNotification(UNSUPPORTED_WEB_HOST_MESSAGE),
+      ),
+    ).catch(() => {
+      // 忽略告警通知自身异常
+    });
+    return allowBack ? 'back' : 'done';
+  }
+
+  while (true) {
+    const config = service.readConfig();
+    const customCssSnapshot = service.inspectCustomCssStatus(config);
+    const items = buildCustomCssMenuItems(customCssSnapshot);
+
+    const picked = await showSingleQuickPick(items, {
+      title: formatTitle(COMMAND_OPERATION_NAMES.manageCustomCss),
+      placeHolder: customCssSnapshot.configured
+        ? '选择打开当前外部自定义 CSS、更换文件、新建模板或清空路径'
+        : '选择已有外部自定义 CSS 文件，或一键新建含公共变量注释的标准模板',
+      showBackButton: allowBack,
+      matchOnDescription: true,
+      matchOnDetail: true,
+    });
+
+    if (picked.kind === 'back') {
+      return 'back';
+    }
+    if (picked.kind !== 'selected' || !picked.item.actionId) {
+      return 'cancelled';
+    }
+
+    switch (picked.item.actionId) {
+      case 'openCurrent': {
+        const opened = await openCurrentCustomCssFile(service);
+        if (opened) {
+          return 'done';
+        }
+        continue;
+      }
+      case 'selectFile': {
+        const selectedUris = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          canSelectFiles: true,
+          canSelectFolders: false,
+          filters: { 'CSS 样式文件': ['css'] },
+          openLabel: '绑定外部自定义 CSS',
+          title: formatTitle('选择外部自定义 CSS 文件'),
+        });
+        if (!selectedUris || selectedUris.length === 0) {
+          continue;
+        }
+        const selectedPath = selectedUris[0].fsPath;
+        const validation = resolveAndValidateCustomCssPath(selectedPath);
+        if (!validation.ok || !validation.exists || !validation.readable) {
+          void Promise.resolve(
+            vscode.window.showWarningMessage(
+              formatNotification(
+                validation.errorMessage ?? '所选外部自定义 CSS 文件不可读。',
+              ),
+            ),
+          ).catch(() => {
+            // 忽略告警通知自身异常
+          });
+          continue;
+        }
+        await service.updateSettingsBatch(
+          { customCssPath: selectedPath },
+          {
+            applyAfter: true,
+            reasonLabel: '已绑定外部自定义 CSS 文件',
+          },
+        );
+        return allowBack ? 'back' : 'done';
+      }
+      case 'createTemplate': {
+        const defaultUri = vscode.Uri.file(
+          path.join(os.homedir(), DEFAULT_CUSTOM_CSS_FILENAME),
+        );
+        const targetUri = await vscode.window.showSaveDialog({
+          defaultUri,
+          filters: { 'CSS 样式文件': ['css'] },
+          saveLabel: '创建并绑定模板',
+          title: formatTitle('新建外部自定义 CSS 模板'),
+        });
+        if (!targetUri) {
+          continue;
+        }
+        const targetPath = targetUri.fsPath;
+        if (fs.existsSync(targetPath)) {
+          const confirmBtn = BUTTON_LABELS.confirmOverwrite;
+          const choice = await vscode.window.showWarningMessage(
+            formatNotification(
+              `目标文件已存在（${targetPath}），确定要用标准模板覆盖该文件吗？`,
+            ),
+            { modal: true },
+            confirmBtn,
+          );
+          if (choice !== confirmBtn) {
+            continue;
+          }
+        }
+        await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
+        await fs.promises.writeFile(
+          targetPath,
+          buildCustomCssTemplate(),
+          'utf8',
+        );
+        await service.updateSettingsBatch(
+          { customCssPath: targetPath },
+          {
+            applyAfter: true,
+            reasonLabel: '已新建并绑定外部自定义 CSS 模板',
+          },
+        );
+        const doc = await vscode.workspace.openTextDocument(targetUri);
+        await vscode.window.showTextDocument(doc, { preview: false });
+        return 'done';
+      }
+      case 'clearPath': {
+        await service.updateSettingsBatch(
+          { customCssPath: '' },
+          {
+            applyAfter: true,
+            reasonLabel: '已清空外部自定义 CSS 路径',
+          },
+        );
+        if (!allowBack) {
+          return 'done';
+        }
+        continue;
+      }
+    }
+  }
 }
 
 /**
@@ -489,6 +719,25 @@ export async function showDiagnosticsFlow(
           });
         }
         continue;
+      case 'openCustomCss': {
+        const opened = await openCurrentCustomCssFile(service);
+        if (opened) {
+          return 'done';
+        }
+        continue;
+      }
+      case 'manageCustomCss': {
+        const customOutcome = await manageCustomCssFlow(service, {
+          allowBack: true,
+        });
+        if (customOutcome === 'cancelled') {
+          return 'cancelled';
+        }
+        if (customOutcome === 'done') {
+          return 'done';
+        }
+        continue;
+      }
       case 'previewCss':
         await service.previewGeneratedCss();
         return 'done';
@@ -704,10 +953,13 @@ async function selectTabStyleFlow(
   return allowBack ? 'back' : 'done';
 }
 
-async function editCursorColorPrompt(
-  service: StyleService,
+async function collectCursorColorInput(
   currentColor: string,
-): Promise<'accepted' | 'back' | 'cancelled'> {
+): Promise<
+  | { readonly kind: 'accepted'; readonly color: string }
+  | { readonly kind: 'back' }
+  | { readonly kind: 'cancelled' }
+> {
   const inputResult = await showValidatedInputBox({
     title: formatTitle('设置单色光标颜色'),
     prompt: '请输入合法的 CSS 颜色值（例如 #00e5ff、rgb(0, 229, 255) 或 cyan）',
@@ -718,27 +970,38 @@ async function editCursorColorPrompt(
   });
 
   if (inputResult.kind === 'back') {
-    return 'back';
+    return { kind: 'back' };
   }
   if (inputResult.kind !== 'accepted') {
-    return 'cancelled';
+    return { kind: 'cancelled' };
   }
   const color = parseValidatedCssColorInput(inputResult.value);
   if (!color) {
-    return 'back';
+    return { kind: 'back' };
+  }
+  return { kind: 'accepted', color };
+}
+
+async function editCursorColorPrompt(
+  service: StyleService,
+  currentColor: string,
+): Promise<'accepted' | 'back' | 'cancelled'> {
+  const colorResult = await collectCursorColorInput(currentColor);
+  if (colorResult.kind !== 'accepted') {
+    return colorResult.kind;
   }
 
   await service.updateSettingsBatch(
-    { 'cursor.color': color },
+    { 'cursor.color': colorResult.color },
     {
       applyAfter: true,
-      reasonLabel: `已更新单色光标颜色为 ${color}`,
+      reasonLabel: `已更新单色光标颜色为 ${colorResult.color}`,
     },
   );
   return 'accepted';
 }
 
-async function selectCursorStyleFlow(
+export async function selectCursorStyleFlow(
   service: StyleService,
   options: FlowOptions = {},
 ): Promise<FlowOutcome> {
@@ -809,23 +1072,42 @@ async function selectCursorStyleFlow(
     }
 
     const previousStyle = config.cursor.style;
-    await service.updateSettingsBatch(
-      { 'cursor.style': action.style },
-      {
-        applyAfter: true,
-        reasonLabel: `已切换光标风格为 ${getEnumOptionLabel(CURSOR_STYLE_OPTIONS, action.style)}`,
-      },
-    );
+    const styleLabel = getEnumOptionLabel(CURSOR_STYLE_OPTIONS, action.style);
 
-    // 当用户从其他风格新切换为 solid 时，直接引导设置单色光标颜色（可点击返回跳过）
+    // 当用户从其他风格新切换为 solid 时，先收集颜色再单次原子批写，避免中途取消留下半改状态或触发双次写入
     if (action.style === 'solid' && previousStyle !== 'solid') {
-      const colorOutcome = await editCursorColorPrompt(
-        service,
-        config.cursor.color,
-      );
-      if (colorOutcome === 'cancelled') {
+      const colorResult = await collectCursorColorInput(config.cursor.color);
+      if (colorResult.kind === 'cancelled') {
         return 'cancelled';
       }
+      if (colorResult.kind === 'accepted') {
+        await service.updateSettingsBatch(
+          {
+            'cursor.style': 'solid',
+            'cursor.color': colorResult.color,
+          },
+          {
+            applyAfter: true,
+            reasonLabel: `已切换光标风格为 ${styleLabel}（${colorResult.color}）`,
+          },
+        );
+      } else {
+        await service.updateSettingsBatch(
+          { 'cursor.style': 'solid' },
+          {
+            applyAfter: true,
+            reasonLabel: `已切换光标风格为 ${styleLabel}`,
+          },
+        );
+      }
+    } else {
+      await service.updateSettingsBatch(
+        { 'cursor.style': action.style },
+        {
+          applyAfter: true,
+          reasonLabel: `已切换光标风格为 ${styleLabel}`,
+        },
+      );
     }
 
     if (!allowBack) {
@@ -922,7 +1204,8 @@ async function moreAppearanceFlow(
 
     const picked = await showSingleQuickPick(items, {
       title: formatTitle('更多视觉与动效参数'),
-      placeHolder: '调节背景亮度、饱和度、动效缓动曲线或侧边栏 Emoji 指示图标',
+      placeHolder:
+        '调节列表行圆角、背景亮度与饱和度、缓动曲线、Emoji 指示或字体排版参数',
       showBackButton: allowBack,
       matchOnDescription: true,
       matchOnDetail: true,
@@ -937,6 +1220,19 @@ async function moreAppearanceFlow(
 
     let subOutcome: FlowOutcome = 'back';
     switch (picked.item.actionId) {
+      case 'adjustListRowBorderRadius':
+        subOutcome = await adjustNumberSetting(service, {
+          title: formatTitle('调节列表行圆角半径'),
+          paramLabel: '列表行圆角半径',
+          configKey: 'visual.listRowBorderRadius',
+          unit: 'px',
+          min: 0,
+          max: 16,
+          current: config.visual.listRowBorderRadius,
+          presets: LIST_ROW_BORDER_RADIUS_PRESETS,
+          allowBack: true,
+        });
+        break;
       case 'adjustBrightness':
         subOutcome = await adjustNumberSetting(service, {
           title: formatTitle('调节毛玻璃背景亮度'),
@@ -977,6 +1273,95 @@ async function moreAppearanceFlow(
               : '已禁用侧边栏 Emoji 指示图标',
           },
         );
+        subOutcome = 'back';
+        break;
+      }
+      case 'editUiFontFamily': {
+        const inputResult = await showValidatedInputBox({
+          title: formatTitle('设置主界面字体族'),
+          prompt:
+            '请输入 CSS 字体族列表（例如 "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif）；留空恢复系统默认',
+          value: config.typography.uiFontFamily,
+          placeHolder: '"HarmonyOS Sans SC", sans-serif',
+          showBackButton: true,
+          validateInput: (text) => validateFontFamilyInput(text),
+        });
+        if (inputResult.kind === 'cancelled') {
+          return 'cancelled';
+        }
+        if (inputResult.kind === 'accepted') {
+          const parsed = parseValidatedFontFamilyInput(inputResult.value);
+          if (parsed !== undefined) {
+            await service.updateSettingsBatch(
+              { 'typography.uiFontFamily': parsed },
+              {
+                applyAfter: true,
+                reasonLabel: parsed
+                  ? `已更新主界面字体族为 ${parsed}`
+                  : '已恢复系统默认主界面字体',
+              },
+            );
+          }
+        }
+        subOutcome = 'back';
+        break;
+      }
+      case 'editHoverFontFamily': {
+        const inputResult = await showValidatedInputBox({
+          title: formatTitle(`设置${HOVER_WIDGET_TERM}字体族`),
+          prompt: `请输入代码${HOVER_WIDGET_TERM}使用的 CSS 字体族列表；留空继承 VS Code 原生字体`,
+          value: config.typography.hoverFontFamily,
+          placeHolder: '"JetBrains Mono", monospace',
+          showBackButton: true,
+          validateInput: (text) => validateFontFamilyInput(text),
+        });
+        if (inputResult.kind === 'cancelled') {
+          return 'cancelled';
+        }
+        if (inputResult.kind === 'accepted') {
+          const parsed = parseValidatedFontFamilyInput(inputResult.value);
+          if (parsed !== undefined) {
+            await service.updateSettingsBatch(
+              { 'typography.hoverFontFamily': parsed },
+              {
+                applyAfter: true,
+                reasonLabel: parsed
+                  ? `已更新${HOVER_WIDGET_TERM}字体族为 ${parsed}`
+                  : `已恢复${HOVER_WIDGET_TERM}继承原生字体`,
+              },
+            );
+          }
+        }
+        subOutcome = 'back';
+        break;
+      }
+      case 'editKeywordHighlightSelector': {
+        const inputResult = await showValidatedInputBox({
+          title: formatTitle('设置关键字高亮选择器'),
+          prompt:
+            '请输入关键字高亮光效的 Token CSS 选择器（例如 span.mtk8 或 span.mtk4）；留空可禁用关键字光效',
+          value: config.typography.keywordHighlightSelector,
+          placeHolder: 'span.mtk8',
+          showBackButton: true,
+          validateInput: (text) => validateCssSelectorInput(text),
+        });
+        if (inputResult.kind === 'cancelled') {
+          return 'cancelled';
+        }
+        if (inputResult.kind === 'accepted') {
+          const parsed = parseValidatedCssSelectorInput(inputResult.value);
+          if (parsed !== undefined) {
+            await service.updateSettingsBatch(
+              { 'typography.keywordHighlightSelector': parsed },
+              {
+                applyAfter: true,
+                reasonLabel: parsed
+                  ? `已更新关键字高亮选择器为 ${parsed}`
+                  : '已禁用关键字高亮光效',
+              },
+            );
+          }
+        }
         subOutcome = 'back';
         break;
       }

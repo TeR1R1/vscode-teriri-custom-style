@@ -1,4 +1,5 @@
 import { TeririStyleConfig } from '../types';
+import { BRAND_SHORT_NAME } from '../ui/copy';
 import { DEFAULT_CONFIG } from './defaults';
 import { createMapConfigReader, parseConfig } from './parser';
 import { flattenConfig } from './presets';
@@ -302,7 +303,9 @@ export function parseProfileJson(
   }
 
   if (Object.keys(acceptedRaw).length === 0 && invalidKeys.length === 0) {
-    throw new Error('配置档案中未包含任何可导入的有效 teririStyle 配置项。');
+    throw new Error(
+      `配置档案中未包含任何可导入的有效 ${BRAND_SHORT_NAME} 配置项。`,
+    );
   }
 
   const mergedRaw: Record<string, unknown> = {
