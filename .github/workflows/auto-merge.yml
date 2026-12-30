@@ -4,19 +4,24 @@ on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
+  # 仅用于首次将 workflow_run 落地 main 的临时自举触发器，将在下一 PR 移除
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
 
 permissions:
   contents: write
   pull-requests: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   auto-merge:
     name: Verify & Squash Auto-Merge Stitch PR
     if: >-
+      github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -75,3 +80,48 @@ jobs:
           fi
 
           gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch
+
+  # 仅用于首次将 workflow_run 落地 main 的临时自举任务，将在下一 PR 移除
+  bootstrap-auto-merge:
+    name: Bootstrap Verify & Squash Auto-Merge Stitch PR
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      startsWith(github.head_ref, 'stitch/') &&
+      (github.event.pull_request.user.login == 'google-labs-stitch[bot]' || github.event.pull_request.user.login == 'app/google-labs-stitch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build & Package VSIX
+        run: npm run package
+
+      - name: Verify VSIX
+        run: npm run verify:vsix
+
+      - name: Squash auto-merge Stitch PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR_NUMBER" --squash --delete-branch
