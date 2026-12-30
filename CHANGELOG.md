@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### 多光标定位、全平台界面字体、高对比度光标与浮层包含块兼容性修复（PR #22）
+
+- **修复多光标定位与高对比度主题光标兼容**
+  - 在 `src/styles/modules/cursor.ts` 中移除 `div.cursor` 上的 `position: relative` 以保留 Monaco 原生绝对定位，消除多光标（Multi-Cursor）重叠错位；在 `src/styles/modules/variables.ts` 中引入 `--teriri-cursor-color` 主题变量并将自定义光标及光晕规则限定至非高对比度工作台（`:not(.hc-black):not(.hc-light)`），确保高对比度主题完整保留原生光标。
+- **修复全平台界面字体作用域与多级浮层包含块兼容**
+  - 在 `src/styles/modules/typography.ts` 中将全局界面字体规则统一扩展至全平台 `.monaco-workbench`，覆盖 Windows / macOS / Linux 桌面端。
+  - 在 `src/styles/modules/overlays.ts` 中将 `.monaco-inputbox-message` 输入框校验气泡排除出外层 `.context-view` 毛玻璃以消除双层叠加，将 `.monaco-submenu` 子菜单毛玻璃统一下沉至 `.monaco-submenu.monaco-menu-container::before` 非祖先伪元素避免建立包含块干扰多级子菜单定位，并补全 `.context-view` 四向翻转锚点（`.top.left` / `.top.right` / `.bottom.left` / `.bottom.right`）入场动效；同步更新 `src/styles/modules/tabs.ts`、`src/styles/modules/titleBar.ts`、`src/styles/modules/reducedMotion.ts` 及 CSS 回归与质量测试。
+
+### 失焦补同步、软链真实路径归一化、严格路径解析与升级覆写自检加固（PR #21）
+
+- **窗口失焦暂缓登记与重聚焦自动防抖补同步**
+  - 在 `src/config/autoSync.ts` 中新增 `evaluateAutoApplyDecision` 与 `evaluateCustomCssSyncDecision` 决策模型，并在 `src/extension.ts` 与 `src/services/styleService.ts` 中接入 `onDidChangeWindowState`：窗口失焦期间发生的配置或外部自定义 CSS 变更会暂缓登记，待窗口重新聚焦后自动触发防抖补同步，兼顾多窗口写锁隔离与变更不遗漏。
+- **符号链接真实路径归一化、严格路径解析与激活期升级覆写自检**
+  - 在 `src/injector/fileInjector.ts` 中引入 `normalizePathKey` 真实路径归一化与 `hasOwnerInjectedPath` 只读归属校验，将主备份统一落在真实目标文件同目录并兼容清理旧版软链目录遗留备份；同步加固 `src/injector/pathResolver.ts` 严格路径解析逻辑。
+  - 在 `src/services/styleService.ts` 与 `src/ui/copy.ts` 中新增扩展激活期轻量升级覆写自检：当检测到已记录归属路径在编辑器自动升级后被覆写为纯净文件时，非阻塞弹出带一键“重新应用样式”按钮的提示，并新增 `test/focusSyncAndUpgradeCheck.test.ts` 回归测试套件（测试文件总数增至 16 个）。
+
 ### 工程静态检查重构、CSS 质量门禁与 CI 去重（PR #19）
 
 - **基于 TypeScript Compiler API（AST）重构静态检查**

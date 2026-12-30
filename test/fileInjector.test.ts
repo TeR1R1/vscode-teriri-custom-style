@@ -839,4 +839,65 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('父目录为符号链接时，首次注入与补建备份不得误删新建的 .teriri-backup，且还原后应完整恢复并清理备份', async () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-symlink-parent-'));
+    const realDir = path.join(tmpDir, 'realDir');
+    const linkDir = path.join(tmpDir, 'linkDir');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.symlinkSync(realDir, linkDir);
+
+    const realTarget = path.join(realDir, 'workbench.html');
+    const linkTarget = path.join(linkDir, 'workbench.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+    fs.writeFileSync(realTarget, CLEAN_HTML, 'utf8');
+
+    try {
+      const realBackupPath = getBackupPath(fs.realpathSync(realTarget));
+      const linkBackupPath = getBackupPath(linkTarget);
+
+      // 首次注入前两处备份文件均尚不存在，normalizePathKey 应通过父目录真实路径归一化为同一键
+      assert.equal(fs.existsSync(realBackupPath), false);
+      assert.equal(fs.existsSync(linkBackupPath), false);
+      assert.equal(normalizePathKey(linkBackupPath), normalizePathKey(realBackupPath));
+
+      // 1. 首次注入：新建的纯净备份必须保留且内容与原始纯净文件一致
+      const first = await applyCssToFile(linkTarget, '.symlink-parent-v1 { opacity: 0.9; }', {
+        stateFilePath,
+      });
+      assert.equal(first.action, 'injected');
+      assert.equal(first.backupCreated, true);
+      assert.equal(fs.existsSync(realBackupPath), true);
+      assert.equal(fs.existsSync(linkBackupPath), true);
+      assert.equal(fs.readFileSync(realBackupPath, 'utf8'), CLEAN_HTML);
+      assert.equal(isHtmlPatched(fs.readFileSync(linkTarget, 'utf8')), true);
+
+      // 2. 删除备份后再次注入（命中已注入但备份缺失的补建分支）：补建备份同样不得被误删
+      fs.unlinkSync(realBackupPath);
+      assert.equal(fs.existsSync(realBackupPath), false);
+
+      const rebuilt = await applyCssToFile(linkTarget, '.symlink-parent-v2 { opacity: 0.85; }', {
+        stateFilePath,
+      });
+      assert.equal(rebuilt.action, 'updated');
+      assert.equal(rebuilt.backupCreated, true);
+      assert.equal(fs.existsSync(realBackupPath), true);
+      assert.equal(fs.readFileSync(realBackupPath, 'utf8'), CLEAN_HTML);
+
+      // 3. 还原目标文件：应完整恢复原始内容并清理备份与状态记录
+      const restored = await restoreFile(linkTarget, { stateFilePath });
+      assert.equal(restored.action, 'restored');
+      assert.equal(fs.readFileSync(realTarget, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.readFileSync(linkTarget, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.existsSync(realBackupPath), false);
+      assert.equal(fs.existsSync(linkBackupPath), false);
+      assert.deepEqual(readPersistedState(stateFilePath).injectedPaths, []);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
