@@ -19,7 +19,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'glassmorphism',
     configKey: 'modules.glassmorphism',
     label: '毛玻璃与背景透明',
-    description: '工作台底色统一、标签栏与输入框透明容器、分割线边框与基础列表行圆角',
+    description: '工作台底色统一、标签栏透明与温和半透明输入框底色、纵横向分屏分割线边框与基础列表行圆角',
   },
   {
     key: 'sidebar',
@@ -43,7 +43,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'commandPalette',
     configKey: 'modules.commandPalette',
     label: '命令面板与浮层弹窗',
-    description: 'Quick Input 命令框、顶部命令中心、查找替换、代码补全、悬停提示框与内联对话浮层',
+    description: 'Quick Input 命令框、顶部命令中心、查找替换与终端简易查找、代码补全、参数提示、符号重命名外框、调试浮动工具栏、悬停提示框与内联对话浮层',
   },
   {
     key: 'statusBar',

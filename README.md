@@ -183,11 +183,11 @@
 
 | 配置项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `teririStyle.modules.glassmorphism` | `boolean` | `true` | 毛玻璃与背景透明基础支持（工作台底色统一、标签栏与输入框透明容器、分割线边框与基础列表行圆角） |
+| `teririStyle.modules.glassmorphism` | `boolean` | `true` | 毛玻璃与背景透明基础支持（工作台底色统一、标签栏透明与温和半透明输入框底色、纵横向分屏分割线边框与基础列表行圆角） |
 | `teririStyle.modules.sidebar` | `boolean` | `true` | 侧边栏与资源管理器样式及动效（文件列表纯合成层入场与选中过渡、可选 Emoji 状态指示图标与扩展列表位偏移保护） |
 | `teririStyle.modules.editor` | `boolean` | `true` | 编辑器区域（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑入场动画与关键字高亮光效） |
 | `teririStyle.modules.tabs` | `boolean` | `true` | 标签页样式与新建/移动/激活/悬停动效 |
-| `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板与浮层弹窗（Quick Input 命令框、顶部命令中心、查找替换窗口、代码补全、悬停提示框与内联对话浮层） |
+| `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板与浮层弹窗（Quick Input 命令框、顶部命令中心、查找替换与终端简易查找、代码补全、参数提示、符号重命名外框、调试浮动工具栏、悬停提示框与内联对话浮层） |
 | `teririStyle.modules.statusBar` | `boolean` | `true` | 底部状态栏圆角、微透明玻璃质感与状态项交互过渡 |
 | `teririStyle.modules.activityBar` | `boolean` | `true` | 活动栏（左/右/顶/底布局）图标过渡、微透明背景、分隔边框与选中高亮动效 |
 | `teririStyle.modules.notifications` | `boolean` | `true` | 通知中心与弹出通知毛玻璃背景、圆角及入场动效 |

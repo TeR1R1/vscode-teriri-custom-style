@@ -10,19 +10,25 @@ export function scaleDuration(baseMs: number, scale: number): number {
 /** 单套主题语义令牌结构（统一驱动 :root、深浅色与高对比度块渲染） */
 interface ThemeTokenSet {
   readonly cursorColor?: string;
+  readonly cursorRainbowOutline: string;
+  readonly cursorRainbowAccent: string;
+  readonly cursorRainbowGlow: string;
   readonly surfaceBg: string;
+  readonly inputBg: string;
   readonly chromeBg: string;
   readonly statusBarBg: string;
   readonly statusBarDebuggingBg: string;
   readonly statusBarNoFolderBg: string;
   readonly activityBarBg: string;
   readonly titleBarBg: string;
+  readonly titleBarInactiveBg: string;
   readonly panelBg: string;
   readonly stickyBg: string;
   readonly borderColor: string;
   readonly shadowColor: string;
   readonly submenuBg: string;
   readonly overlayBg: string;
+  readonly dialogBackdropBg: string;
   readonly textGlow: string;
   readonly textShadowActive: string;
 }
@@ -81,7 +87,11 @@ function renderThemeTokenLines(
     result.push(`  --teriri-cursor-color: ${tokens.cursorColor};`);
   }
   result.push(
+    `  --teriri-cursor-rainbow-outline: ${tokens.cursorRainbowOutline};`,
+    `  --teriri-cursor-rainbow-accent: ${tokens.cursorRainbowAccent};`,
+    `  --teriri-cursor-rainbow-glow: ${tokens.cursorRainbowGlow};`,
     `  --teriri-surface-bg: ${tokens.surfaceBg};`,
+    `  --teriri-input-bg: ${tokens.inputBg};`,
     `  --teriri-chrome-bg: ${tokens.chromeBg};`,
   );
   if (modules.statusBar) {
@@ -95,7 +105,10 @@ function renderThemeTokenLines(
     result.push(`  --teriri-activitybar-bg: ${tokens.activityBarBg};`);
   }
   if (modules.titleBar) {
-    result.push(`  --teriri-titlebar-bg: ${tokens.titleBarBg};`);
+    result.push(
+      `  --teriri-titlebar-bg: ${tokens.titleBarBg};`,
+      `  --teriri-titlebar-inactive-bg: ${tokens.titleBarInactiveBg};`,
+    );
   }
   if (modules.panel) {
     result.push(`  --teriri-panel-bg: ${tokens.panelBg};`);
@@ -112,6 +125,7 @@ function renderThemeTokenLines(
   }
   result.push(
     `  --teriri-overlay-bg: ${tokens.overlayBg};`,
+    `  --teriri-dialog-backdrop-bg: ${tokens.dialogBackdropBg};`,
     `  --teriri-text-glow: ${tokens.textGlow};`,
     `  --teriri-text-shadow-active: ${tokens.textShadowActive};`,
   );
@@ -185,22 +199,33 @@ export function buildCssVariables(
     : safeCursorColor;
   const lightCursorColor = isDefaultCursorColor ? '#006d77' : safeCursorColor;
 
-  const darkSurfacePercent = Math.round(visual.opacity * 100);
+  const darkSurfacePercent = Math.round(
+    Math.min(0.92, Math.max(visual.opacity, 0.35)) * 100,
+  );
+  const darkInputPercent = Math.round(
+    Math.min(0.85, Math.max(0.55, visual.opacity + 0.4)) * 100,
+  );
   const darkChromePercent = Math.round(
     Math.min(0.88, Math.max(0.62, visual.opacity + 0.55)) * 100,
   );
   const darkSubmenuPercent = Math.round(
     Math.min(0.96, Math.max(0.75, visual.opacity + 0.65)) * 100,
   );
+  const darkOverlay = 'rgba(0, 0, 0, 0.28)';
   const darkTokens: ThemeTokenSet = {
     cursorColor: darkCursorColor,
+    cursorRainbowOutline: '#00e5ff',
+    cursorRainbowAccent: '#ff00ff',
+    cursorRainbowGlow: 'rgba(0, 229, 255, 0.75)',
     surfaceBg: `color-mix(in srgb, var(--vscode-editorWidget-background, #282c34) ${darkSurfacePercent}%, transparent)`,
+    inputBg: `color-mix(in srgb, var(--vscode-input-background, #3c3c3c) ${darkInputPercent}%, transparent)`,
     chromeBg: `color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background, #1e1e1e)) ${darkChromePercent}%, transparent)`,
     statusBarBg: `color-mix(in srgb, var(--vscode-statusBar-background, var(--vscode-sideBar-background, #1e1e1e)) ${darkChromePercent}%, transparent)`,
     statusBarDebuggingBg: `color-mix(in srgb, var(--vscode-statusBar-debuggingBackground, #cc6633) ${darkChromePercent}%, transparent)`,
     statusBarNoFolderBg: `color-mix(in srgb, var(--vscode-statusBar-noFolderBackground, #68217a) ${darkChromePercent}%, transparent)`,
     activityBarBg: `color-mix(in srgb, var(--vscode-activityBar-background, var(--vscode-sideBar-background, #1e1e1e)) ${darkChromePercent}%, transparent)`,
     titleBarBg: `color-mix(in srgb, var(--vscode-titleBar-activeBackground, var(--vscode-sideBar-background, #1e1e1e)) ${darkChromePercent}%, transparent)`,
+    titleBarInactiveBg: `color-mix(in srgb, var(--vscode-titleBar-inactiveBackground, var(--vscode-titleBar-activeBackground, var(--vscode-sideBar-background, #1e1e1e))) ${darkChromePercent}%, transparent)`,
     panelBg: `color-mix(in srgb, var(--vscode-panel-background, var(--vscode-editor-background, #1e1e1e)) ${darkChromePercent}%, transparent)`,
     stickyBg:
       'color-mix(in srgb, var(--vscode-editorStickyScroll-background, var(--vscode-editor-background, #1e1e1e)) 88%, transparent)',
@@ -208,7 +233,8 @@ export function buildCssVariables(
       'color-mix(in srgb, var(--vscode-widget-border, rgba(255, 255, 255, 0.28)) 65%, rgba(255, 255, 255, 0.16))',
     shadowColor: 'rgba(18, 22, 28, 0.55)',
     submenuBg: `color-mix(in srgb, var(--vscode-menu-background, #241b2f) ${darkSubmenuPercent}%, transparent)`,
-    overlayBg: 'rgba(0, 0, 0, 0.28)',
+    overlayBg: darkOverlay,
+    dialogBackdropBg: darkOverlay,
     textGlow: 'var(--vscode-editorLineNumber-activeForeground, #ffffff)',
     textShadowActive:
       '0 0 6px color-mix(in srgb, var(--teriri-text-glow) 45%, transparent)',
@@ -217,6 +243,9 @@ export function buildCssVariables(
   const lightSurfacePercent = Math.round(
     Math.min(0.92, Math.max(visual.opacity, 0.45)) * 100,
   );
+  const lightInputPercent = Math.round(
+    Math.min(0.92, Math.max(0.72, visual.opacity + 0.55)) * 100,
+  );
   const lightChromePercent = Math.round(
     Math.min(0.92, Math.max(0.75, visual.opacity + 0.6)) * 100,
   );
@@ -224,15 +253,21 @@ export function buildCssVariables(
     Math.min(0.96, Math.max(0.82, visual.opacity + 0.65)) * 100,
   );
   const lightBrightness = Math.min(visual.brightness, 105);
+  const lightOverlay = 'rgba(15, 23, 42, 0.12)';
   const lightTokens: ThemeTokenSet = {
     cursorColor: lightCursorColor,
+    cursorRainbowOutline: '#006d77',
+    cursorRainbowAccent: '#9d174d',
+    cursorRainbowGlow: 'rgba(0, 109, 119, 0.45)',
     surfaceBg: `color-mix(in srgb, var(--vscode-editorWidget-background, #f8fafc) ${lightSurfacePercent}%, transparent)`,
+    inputBg: `color-mix(in srgb, var(--vscode-input-background, #ffffff) ${lightInputPercent}%, transparent)`,
     chromeBg: `color-mix(in srgb, var(--vscode-sideBar-background, var(--vscode-editor-background, #f3f4f6)) ${lightChromePercent}%, transparent)`,
     statusBarBg: `color-mix(in srgb, var(--vscode-statusBar-background, var(--vscode-sideBar-background, #f3f4f6)) ${lightChromePercent}%, transparent)`,
     statusBarDebuggingBg: `color-mix(in srgb, var(--vscode-statusBar-debuggingBackground, #cc6633) ${lightChromePercent}%, transparent)`,
     statusBarNoFolderBg: `color-mix(in srgb, var(--vscode-statusBar-noFolderBackground, #68217a) ${lightChromePercent}%, transparent)`,
     activityBarBg: `color-mix(in srgb, var(--vscode-activityBar-background, var(--vscode-sideBar-background, #f3f4f6)) ${lightChromePercent}%, transparent)`,
     titleBarBg: `color-mix(in srgb, var(--vscode-titleBar-activeBackground, var(--vscode-sideBar-background, #f3f4f6)) ${lightChromePercent}%, transparent)`,
+    titleBarInactiveBg: `color-mix(in srgb, var(--vscode-titleBar-inactiveBackground, var(--vscode-titleBar-activeBackground, var(--vscode-sideBar-background, #f3f4f6))) ${lightChromePercent}%, transparent)`,
     panelBg: `color-mix(in srgb, var(--vscode-panel-background, var(--vscode-editor-background, #f3f4f6)) ${lightChromePercent}%, transparent)`,
     stickyBg:
       'color-mix(in srgb, var(--vscode-editorStickyScroll-background, var(--vscode-editor-background, #ffffff)) 92%, transparent)',
@@ -240,13 +275,18 @@ export function buildCssVariables(
       'color-mix(in srgb, var(--vscode-widget-border, rgba(15, 23, 42, 0.22)) 70%, rgba(15, 23, 42, 0.14))',
     shadowColor: 'rgba(15, 23, 42, 0.18)',
     submenuBg: `color-mix(in srgb, var(--vscode-menu-background, #f8fafc) ${lightSubmenuPercent}%, transparent)`,
-    overlayBg: 'rgba(15, 23, 42, 0.12)',
+    overlayBg: lightOverlay,
+    dialogBackdropBg: lightOverlay,
     textGlow: 'var(--vscode-editorLineNumber-activeForeground, #1e293b)',
     textShadowActive: 'none',
   };
 
   const hcBlackTokens: ThemeTokenSet = {
+    cursorRainbowOutline: '#00e5ff',
+    cursorRainbowAccent: '#ff00ff',
+    cursorRainbowGlow: 'transparent',
     surfaceBg: 'var(--vscode-editorWidget-background, #000000)',
+    inputBg: 'var(--vscode-input-background, #000000)',
     chromeBg: 'var(--vscode-sideBar-background, #000000)',
     statusBarBg: 'var(--vscode-statusBar-background, #000000)',
     statusBarDebuggingBg:
@@ -255,18 +295,25 @@ export function buildCssVariables(
       'var(--vscode-statusBar-noFolderBackground, var(--vscode-statusBar-background, #000000))',
     activityBarBg: 'var(--vscode-activityBar-background, #000000)',
     titleBarBg: 'var(--vscode-titleBar-activeBackground, #000000)',
+    titleBarInactiveBg:
+      'var(--vscode-titleBar-inactiveBackground, var(--vscode-titleBar-activeBackground, #000000))',
     panelBg: 'var(--vscode-panel-background, #000000)',
     stickyBg: 'var(--vscode-editorStickyScroll-background, #000000)',
     borderColor: 'var(--vscode-contrastBorder, #6fc3df)',
     shadowColor: 'transparent',
     submenuBg: 'var(--vscode-menu-background, #000000)',
     overlayBg: 'transparent',
+    dialogBackdropBg: 'rgba(0, 0, 0, 0.6)',
     textGlow: 'var(--vscode-editorLineNumber-activeForeground, #ffffff)',
     textShadowActive: 'none',
   };
 
   const hcLightTokens: ThemeTokenSet = {
+    cursorRainbowOutline: '#006d77',
+    cursorRainbowAccent: '#9d174d',
+    cursorRainbowGlow: 'transparent',
     surfaceBg: 'var(--vscode-editorWidget-background, #ffffff)',
+    inputBg: 'var(--vscode-input-background, #ffffff)',
     chromeBg: 'var(--vscode-sideBar-background, #ffffff)',
     statusBarBg: 'var(--vscode-statusBar-background, #ffffff)',
     statusBarDebuggingBg:
@@ -275,12 +322,15 @@ export function buildCssVariables(
       'var(--vscode-statusBar-noFolderBackground, var(--vscode-statusBar-background, #ffffff))',
     activityBarBg: 'var(--vscode-activityBar-background, #ffffff)',
     titleBarBg: 'var(--vscode-titleBar-activeBackground, #ffffff)',
+    titleBarInactiveBg:
+      'var(--vscode-titleBar-inactiveBackground, var(--vscode-titleBar-activeBackground, #ffffff))',
     panelBg: 'var(--vscode-panel-background, #ffffff)',
     stickyBg: 'var(--vscode-editorStickyScroll-background, #ffffff)',
     borderColor: 'var(--vscode-contrastBorder, #0f4a85)',
     shadowColor: 'transparent',
     submenuBg: 'var(--vscode-menu-background, #ffffff)',
     overlayBg: 'transparent',
+    dialogBackdropBg: 'rgba(0, 0, 0, 0.4)',
     textGlow: 'var(--vscode-editorLineNumber-activeForeground, #000000)',
     textShadowActive: 'none',
   };

@@ -427,7 +427,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(glowResult.css, /teririRainbowCursor/);
     assert.match(
       glowResult.css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{/,
+      /\.monaco-workbench:not\(\.vs\):not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{/,
     );
     assert.doesNotMatch(glowResult.css, /brightness\(180%\)/);
 
@@ -1190,13 +1190,13 @@ describe('样式生成器（styles/generator）', () => {
         /\.part\.sidebar > \.header-or-footer > \.global-activity \.action-item \.action-label/,
       );
 
-      // 四向面板标题栏圆角仅作用于外缘，不在 top/left/right 内侧接缝施加底边圆角
+      // 四向面板外框与标题栏圆角均统一对齐至 --teriri-radius-sm，不在 top/left/right 内侧接缝施加底边圆角
       const bottomPanelTitle = css.match(
         /\.part\.panel\.basepanel\.bottom\.pane-composite-part \.composite\.title\.has-composite-bar \{\n([\s\S]*?)\n\}/,
       );
       assert.ok(bottomPanelTitle);
-      assert.match(bottomPanelTitle[1], /border-top-left-radius:\s*var\(--teriri-panel-radius\);/);
-      assert.match(bottomPanelTitle[1], /border-top-right-radius:\s*var\(--teriri-panel-radius\);/);
+      assert.match(bottomPanelTitle[1], /border-top-left-radius:\s*var\(--teriri-radius-sm\);/);
+      assert.match(bottomPanelTitle[1], /border-top-right-radius:\s*var\(--teriri-radius-sm\);/);
 
       assert.doesNotMatch(
         css,
@@ -1207,14 +1207,14 @@ describe('样式生成器（styles/generator）', () => {
         /\.part\.panel\.basepanel\.left\.pane-composite-part \.composite\.title\.has-composite-bar \{\n([\s\S]*?)\n\}/,
       );
       assert.ok(leftPanelTitle);
-      assert.match(leftPanelTitle[1], /border-top-right-radius:\s*var\(--teriri-panel-radius\);/);
+      assert.match(leftPanelTitle[1], /border-top-right-radius:\s*var\(--teriri-radius-sm\);/);
       assert.doesNotMatch(leftPanelTitle[1], /border-bottom-/);
 
       const rightPanelTitle = css.match(
         /\.part\.panel\.basepanel\.right\.pane-composite-part \.composite\.title\.has-composite-bar \{\n([\s\S]*?)\n\}/,
       );
       assert.ok(rightPanelTitle);
-      assert.match(rightPanelTitle[1], /border-top-left-radius:\s*var\(--teriri-panel-radius\);/);
+      assert.match(rightPanelTitle[1], /border-top-left-radius:\s*var\(--teriri-radius-sm\);/);
       assert.doesNotMatch(rightPanelTitle[1], /border-bottom-/);
 
       // 顶底活动栏 .global-activity 具备完整圆角、悬停与选中缩放规则
@@ -1273,11 +1273,11 @@ describe('样式生成器（styles/generator）', () => {
   it('主题语义与高对比度无障碍防护：输入框隔离高对比度与重命名框、活动标签引用变量、状态栏保留调试与无文件夹语义色', () => {
     const { css } = generateCss(parseConfig(createMapConfigReader({})));
 
-    // 1. 输入框透明背景限定在非高对比度且非重命名输入框场景
+    // 1. 输入框温和半透明底色限定在非高对比度且非重命名输入框场景
     assert.doesNotMatch(css, /^div\.monaco-inputbox \{/m);
     assert.match(
       css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.monaco-inputbox:not\(\.rename-input\) \{\n  background-color: transparent !important;\n\}/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.monaco-inputbox:not\(\.rename-input\) \{\n  background-color: var\(--teriri-input-bg\) !important;\n\}/,
     );
 
     // 2. 活动标签页使用 var(--teriri-text-shadow-active)，不再硬编码 text-shadow
@@ -1539,7 +1539,7 @@ describe('样式生成器（styles/generator）', () => {
 
     assert.match(
       solidResult.css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*0 0 6px var\(--teriri-cursor-color\);[^}]*z-index:\s*-1;/,
+      /\.monaco-workbench:not\(\.vs\):not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*0 0 6px var\(--teriri-cursor-color\);[^}]*z-index:\s*-1;/,
     );
 
     // 2. rainbow 模式（含光晕与动效）
@@ -1564,7 +1564,10 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.ok(rainbowOutlineBlock, '应包含非高对比度作用域下的 rainbow 空心框光标规则');
     assert.match(rainbowOutlineBlock[1], /background:\s*transparent !important;/);
-    assert.match(rainbowOutlineBlock[1], /border-color:\s*#00e5ff !important;/);
+    assert.match(
+      rainbowOutlineBlock[1],
+      /border-color:\s*var\(--teriri-cursor-rainbow-outline\) !important;/,
+    );
     assert.doesNotMatch(rainbowOutlineBlock[1], /position:\s*relative/);
 
     assert.match(
@@ -1573,11 +1576,11 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.match(
       rainbowResult.css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor\.focused \.cursors-layer\.cursor-block-outline-style > div\.cursor::before \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*border:\s*1px solid #ff00ff;/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor\.focused \.cursors-layer\.cursor-block-outline-style > div\.cursor::before \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*border:\s*1px solid var\(--teriri-cursor-rainbow-accent\);/,
     );
     assert.match(
       rainbowResult.css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*0 0 6px rgba\(0, 229, 255, 0\.75\);/,
+      /\.monaco-workbench:not\(\.vs\):not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*0 0 6px var\(--teriri-cursor-rainbow-glow\);/,
     );
   });
 
@@ -1629,8 +1632,10 @@ describe('样式生成器（styles/generator）', () => {
       /\.monaco-workbench\.vs-dark \{[\s\S]*?--teriri-cursor-color:\s*#ff3399;/,
     );
 
-    // 4. 标签页悬停使用标签页语义变量（不再复用 --teriri-text-glow），并在高对比度下关闭 .tab.active 内阴影
-    const tabHoverBlock = defaultResult.css.match(/\.tabs-container > \.tab:hover \{\n([\s\S]*?)\n\}/);
+    // 4. 标签页悬停使用标签页语义变量（不再复用 --teriri-text-glow），按聚焦编辑器组作用域区分并在高对比度下关闭 .tab.active 内阴影
+    const tabHoverBlock = defaultResult.css.match(
+      /\.editor-group-container\.active \.tabs-container > \.tab:hover \{\n([\s\S]*?)\n\}/,
+    );
     assert.ok(tabHoverBlock);
     assert.match(
       tabHoverBlock[1],
@@ -1639,7 +1644,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(tabHoverBlock[1], /--teriri-text-glow/);
 
     const tabActiveHoverBlock = defaultResult.css.match(
-      /\.tabs-container > \.tab\.active:hover \{\n([\s\S]*?)\n\}/,
+      /\.editor-group-container\.active \.tabs-container > \.tab\.active:hover \{\n([\s\S]*?)\n\}/,
     );
     assert.ok(tabActiveHoverBlock);
     assert.match(tabActiveHoverBlock[1], /color:\s*var\(--vscode-tab-activeForeground\);/);
@@ -1647,7 +1652,7 @@ describe('样式生成器（styles/generator）', () => {
 
     assert.match(
       defaultResult.css,
-      /\.monaco-workbench\.hc-black \.tabs-container > \.tab\.active,\n\.monaco-workbench\.hc-light \.tabs-container > \.tab\.active \{\n  box-shadow: none;\n\}/,
+      /\.monaco-workbench\.hc-black \.editor-group-container\.active \.tabs-container > \.tab\.active,\n\.monaco-workbench\.hc-light \.editor-group-container\.active \.tabs-container > \.tab\.active \{\n  box-shadow: none;\n\}/,
     );
   });
 
@@ -1830,5 +1835,235 @@ describe('样式生成器（styles/generator）', () => {
         `buildReducedMotionRule 应包含 ${excluded}`,
       );
     }
+  });
+
+  it('高频编辑与调试浮层覆盖及横向分屏分割线：静态样式、纯合成层入场动效、调试栏包含块隔离与减弱动态效果同步', () => {
+    const defaultResult = generateCss(parseConfig(createMapConfigReader({})));
+    const { css } = defaultResult;
+
+    // 1. 参数提示、符号重命名外框与终端/列表简易查找栏静态毛玻璃样式
+    assert.match(
+      css,
+      /\.monaco-editor \.parameter-hints-widget,\n\.monaco-editor \.rename-box \{\n  background-color: var\(--teriri-surface-bg\) !important;\n  backdrop-filter: var\(--teriri-backdrop-subtle\);\n  border-radius: var\(--teriri-overlay-radius\);\n  border: var\(--teriri-overlay-border\);\n  box-shadow: var\(--teriri-overlay-shadow-subtle\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.simple-find-part \{\n  background-color: var\(--teriri-surface-bg\) !important;\n  backdrop-filter: var\(--teriri-backdrop-elevated\);\n  border-radius: var\(--teriri-overlay-radius\);\n  border: var\(--teriri-overlay-border\);\n  box-shadow: var\(--teriri-overlay-shadow-elevated\);\n\}/,
+    );
+
+    // 2. 调试浮动工具栏将毛玻璃下沉至 ::before 伪元素，本体无 overflow: hidden / backdrop-filter / transform / left / top
+    const debugToolbarBlock = css.match(/\.debug-toolbar \{\n([\s\S]*?)\n\}/);
+    assert.ok(debugToolbarBlock, '应包含 .debug-toolbar 静态样式块');
+    assert.match(debugToolbarBlock[1], /background-color:\s*transparent !important;/);
+    assert.match(debugToolbarBlock[1], /border-radius:\s*var\(--teriri-overlay-radius\);/);
+    assert.match(debugToolbarBlock[1], /border:\s*var\(--teriri-overlay-border\);/);
+    assert.match(debugToolbarBlock[1], /box-shadow:\s*var\(--teriri-overlay-shadow-elevated\);/);
+    assert.doesNotMatch(debugToolbarBlock[1], /overflow:\s*hidden/);
+    assert.doesNotMatch(debugToolbarBlock[1], /backdrop-filter/);
+    assert.doesNotMatch(debugToolbarBlock[1], /\b(?:transform|filter|contain|isolation|left|top)\s*:/);
+
+    const debugToolbarBefore = css.match(/\.debug-toolbar::before \{\n([\s\S]*?)\n\}/);
+    assert.ok(debugToolbarBefore, '应由 .debug-toolbar::before 承载毛玻璃背景');
+    assert.match(debugToolbarBefore[1], /position:\s*absolute;/);
+    assert.match(debugToolbarBefore[1], /inset:\s*0;/);
+    assert.match(debugToolbarBefore[1], /z-index:\s*-1;/);
+    assert.match(debugToolbarBefore[1], /pointer-events:\s*none;/);
+    assert.match(debugToolbarBefore[1], /border-radius:\s*inherit;/);
+    assert.match(debugToolbarBefore[1], /background-color:\s*var\(--teriri-surface-bg\);/);
+    assert.match(debugToolbarBefore[1], /backdrop-filter:\s*var\(--teriri-backdrop-elevated\);/);
+
+    // 3. 查找替换栏与新增浮层具备纯合成层入场动效（无 forwards），调试栏使用纯透明度 teririFadeIn
+    assert.match(
+      css,
+      /div\.monaco-editor \.find-widget,\n\.simple-find-part,\n\.monaco-editor \.parameter-hints-widget,\n\.monaco-editor \.rename-box \{\n  animation: teririFadeBigIn var\(--teriri-duration-quick\) var\(--teriri-easing\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.debug-toolbar \{\n  animation: teririFadeIn var\(--teriri-duration-quick\) var\(--teriri-easing\);\n\}/,
+    );
+
+    // 4. 横向与纵向分屏分割线合并映射 --separator-border
+    assert.match(
+      css,
+      /div\.monaco-split-view2\.vertical\.separator-border,\ndiv\.monaco-split-view2\.horizontal\.separator-border \{\n  --separator-border: var\(--teriri-border-color\);\n\}/,
+    );
+
+    // 5. prefers-reduced-motion 同步收录全部新增动效浮层选择器
+    const reducedOn = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/);
+    assert.ok(reducedOn);
+    for (const selector of [
+      'div.monaco-editor .find-widget',
+      '.simple-find-part',
+      '.monaco-editor .parameter-hints-widget',
+      '.monaco-editor .rename-box',
+      '.debug-toolbar',
+    ]) {
+      assert.ok(
+        reducedOn[0].includes(selector),
+        `prefers-reduced-motion 应包含 ${selector}`,
+      );
+    }
+
+    // 6. 关闭 modules.commandPalette 时完全剔除新增浮层与 reducedMotion 条目
+    const cmdOff = generateCss(
+      parseConfig(createMapConfigReader({ 'modules.commandPalette': false })),
+    );
+    assert.doesNotMatch(cmdOff.css, /\.parameter-hints-widget/);
+    assert.doesNotMatch(cmdOff.css, /\.rename-box/);
+    assert.doesNotMatch(cmdOff.css, /\.debug-toolbar/);
+    assert.doesNotMatch(cmdOff.css, /\.simple-find-part/);
+    assert.doesNotMatch(cmdOff.css, /div\.monaco-editor \.find-widget/);
+
+    // 7. 关闭 motion.enabled 时仅保留静态样式，不残留入场动画
+    const motionOff = generateCss(
+      parseConfig(createMapConfigReader({ 'motion.enabled': false })),
+    );
+    assert.match(motionOff.css, /\.debug-toolbar::before \{/);
+    assert.match(motionOff.css, /\.simple-find-part \{/);
+    assert.doesNotMatch(motionOff.css, /teririFadeBigIn/);
+    assert.doesNotMatch(motionOff.css, /teririFadeIn/);
+  });
+
+  it('主侧边栏玻璃表面、四向面板含顶部停靠对齐、失焦标题栏与深色可读性防护应全面生效', () => {
+    const defaultResult = generateCss(parseConfig(createMapConfigReader({})));
+    const { css } = defaultResult;
+
+    // 1. 主侧边栏表面、左右停靠分隔边框与外缘圆角、标题栏柔化毛玻璃、pane-header 圆角（内容画布无 backdrop-filter）
+    const sidebarBlock = css.match(/\.part\.sidebar \{\n([\s\S]*?)\n\}/);
+    assert.ok(sidebarBlock, '应存在 .part.sidebar 容器规则');
+    assert.match(sidebarBlock[1], /background-color:\s*var\(--teriri-chrome-bg\) !important;/);
+    assert.doesNotMatch(sidebarBlock[1], /backdrop-filter/);
+    assert.match(
+      css,
+      /\.part\.sidebar\.left \{\n  border-right: 1px solid var\(--teriri-border-color\);\n  border-top-right-radius: var\(--teriri-radius-sm\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.part\.sidebar\.right \{\n  border-left: 1px solid var\(--teriri-border-color\);\n  border-top-left-radius: var\(--teriri-radius-sm\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.part\.sidebar > \.composite\.title \{\n  background-color: var\(--teriri-chrome-bg\) !important;\n  backdrop-filter: var\(--teriri-backdrop-subtle\);\n  border-bottom: 1px solid var\(--teriri-border-color\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.part\.sidebar \.pane-header \{\n  border-radius: var\(--teriri-list-radius\);\n\}/,
+    );
+
+    // 2. 四向面板（含顶部停靠）外层容器统一对齐至 --teriri-radius-sm，同时保留 --teriri-panel-radius 向后兼容
+    assert.match(
+      css,
+      /\.part\.panel\.basepanel\.bottom\.pane-composite-part \{\n  border-top: 1px solid var\(--teriri-border-color\);\n  border-top-left-radius: var\(--teriri-radius-sm\);\n  border-top-right-radius: var\(--teriri-radius-sm\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.part\.panel\.basepanel\.top\.pane-composite-part \{\n  border-bottom: 1px solid var\(--teriri-border-color\);\n  border-bottom-left-radius: var\(--teriri-radius-sm\);\n  border-bottom-right-radius: var\(--teriri-radius-sm\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.part\.panel\.basepanel\.left\.pane-composite-part \{\n  border-right: 1px solid var\(--teriri-border-color\);\n  border-top-right-radius: var\(--teriri-radius-sm\);\n\}/,
+    );
+    assert.match(
+      css,
+      /\.part\.panel\.basepanel\.right\.pane-composite-part \{\n  border-left: 1px solid var\(--teriri-border-color\);\n  border-top-left-radius: var\(--teriri-radius-sm\);\n\}/,
+    );
+    assert.match(css, /--teriri-panel-radius:\s*\d+px;/);
+
+    // 3. 标题栏失焦态变量与 .part.titlebar.inactive::before 规则（高对比度回退原生不透明）
+    assert.match(
+      css,
+      /--teriri-titlebar-inactive-bg:\s*color-mix\(in srgb, var\(--vscode-titleBar-inactiveBackground,/,
+    );
+    assert.match(
+      css,
+      /\.part\.titlebar\.inactive::before \{\n  background-color: var\(--teriri-titlebar-inactive-bg, var\(--teriri-titlebar-bg, var\(--teriri-chrome-bg\)\)\);\n\}/,
+    );
+    for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
+      const blockMatch = css.match(new RegExp(`^${selector} \\{\\n([\\s\\S]*?)\\n\\}`, 'm'));
+      assert.ok(blockMatch);
+      assert.match(
+        blockMatch[1],
+        /--teriri-titlebar-inactive-bg:\s*var\(--vscode-titleBar-inactiveBackground,/,
+      );
+      assert.match(blockMatch[1], /--teriri-input-bg:\s*var\(--vscode-input-background,/);
+      assert.doesNotMatch(blockMatch[1], /color-mix\(/);
+    }
+
+    // 4. 关闭 modules.titleBar 时同步剔除 --teriri-titlebar-inactive-bg
+    const noTitleBar = generateCss(
+      parseConfig(createMapConfigReader({ 'modules.titleBar': false })),
+    );
+    assert.doesNotMatch(noTitleBar.css, /--teriri-titlebar-inactive-bg:/);
+
+    // 5. 深色浮层不透明度下限保护（opacity=0 或 ultra-glass 0.12 时均不低于 35%）与温和半透明输入框底色
+    for (const opacity of [0, 0.12]) {
+      const lowOpacityCss = generateCss(
+        parseConfig(createMapConfigReader({ 'visual.opacity': opacity, 'theme.mode': 'dark' })),
+      ).css;
+      assert.match(
+        lowOpacityCss,
+        /--teriri-surface-bg:\s*color-mix\(in srgb, var\(--vscode-editorWidget-background, #282c34\) 35%, transparent\);/,
+      );
+      assert.match(
+        lowOpacityCss,
+        /--teriri-input-bg:\s*color-mix\(in srgb, var\(--vscode-input-background, #3c3c3c\) 55%, transparent\);/,
+      );
+    }
+  });
+
+  it('高对比度模态遮罩豁免、多编辑器分屏焦点标签页与浅色彩虹光标语义令牌应全面生效', () => {
+    // 1. auto / dark / light 三种模式下，模态遮罩均排除高对比度并消费 --teriri-dialog-backdrop-bg，同时高对比度保持 --teriri-overlay-bg: transparent
+    for (const mode of ['auto', 'dark', 'light'] as const) {
+      const { css } = generateCss(parseConfig(createMapConfigReader({ 'theme.mode': mode })));
+      assert.doesNotMatch(css, /^\.monaco-dialog-modal-block \{\n  background-color:/m);
+      assert.match(
+        css,
+        /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-dialog-modal-block \{\n  background-color: var\(--teriri-dialog-backdrop-bg\) !important;\n\}/,
+      );
+      assert.match(css, /--teriri-dialog-backdrop-bg:/);
+      for (const selector of ['\\.monaco-workbench\\.hc-black', '\\.monaco-workbench\\.hc-light']) {
+        const blockMatch = css.match(new RegExp(`^${selector} \\{\\n([\\s\\S]*?)\\n\\}`, 'm'));
+        assert.ok(blockMatch);
+        assert.match(blockMatch[1], /--teriri-overlay-bg:\s*transparent;/);
+        assert.match(blockMatch[1], /--teriri-dialog-backdrop-bg:/);
+        assert.doesNotMatch(blockMatch[1], /color-mix\(/);
+      }
+    }
+
+    // 2. 多编辑器分屏标签页明确区分聚焦组与非聚焦组
+    const defaultCss = generateCss(parseConfig(createMapConfigReader({}))).css;
+    assert.match(
+      defaultCss,
+      /\.editor-group-container\.active \.tabs-container > \.tab\.active \{\n  border-bottom: 1px solid var\(--tab-border-bottom-color\);\n  color: var\(--vscode-tab-activeForeground\);\n  text-shadow: var\(--teriri-text-shadow-active\);\n  box-shadow: inset 0 -6px 16px -16px var\(--tab-border-bottom-color\);\n\}/,
+    );
+    assert.match(
+      defaultCss,
+      /\.editor-group-container:not\(\.active\) \.tabs-container > \.tab\.active \{\n  color: var\(--vscode-tab-unfocusedActiveForeground, var\(--vscode-tab-activeForeground\)\);\n  text-shadow: none;\n  box-shadow: none;\n\}/,
+    );
+    assert.match(
+      defaultCss,
+      /\.editor-group-container:not\(\.active\) \.tabs-container > \.tab:hover,\n\.editor-group-container:not\(\.active\) \.tabs-container > \.tab\.active:hover \{\n  color: var\(--vscode-tab-unfocusedHoverForeground, var\(--vscode-tab-unfocusedActiveForeground, var\(--vscode-tab-activeForeground\)\)\);\n  text-shadow: none;\n\}/,
+    );
+
+    // 3. 浅色彩虹光标语义令牌切换至高对比度深青/深品红，且光标模块不再硬编码 #00e5ff / #ff00ff / rgba(0, 229, 255, 0.75)
+    const rainbowAutoCss = generateCss(
+      parseConfig(createMapConfigReader({ 'cursor.style': 'rainbow', 'cursor.glow': true })),
+    ).css;
+    assert.match(
+      rainbowAutoCss,
+      /\.monaco-workbench\.vs \{[\s\S]*?--teriri-cursor-rainbow-outline:\s*#006d77;[\s\S]*?--teriri-cursor-rainbow-accent:\s*#9d174d;[\s\S]*?--teriri-cursor-rainbow-glow:\s*rgba\(0, 109, 119, 0\.45\);/,
+    );
+    assert.match(
+      rainbowAutoCss,
+      /\.monaco-workbench\.vs-dark \{[\s\S]*?--teriri-cursor-rainbow-outline:\s*#00e5ff;[\s\S]*?--teriri-cursor-rainbow-accent:\s*#ff00ff;[\s\S]*?--teriri-cursor-rainbow-glow:\s*rgba\(0, 229, 255, 0\.75\);/,
+    );
+    const cursorSection = rainbowAutoCss.split('/* === 模块：光标个性化 === */')[1]?.split('/* === ')[0] ?? '';
+    assert.doesNotMatch(cursorSection, /#00e5ff/i);
+    assert.doesNotMatch(cursorSection, /#ff00ff/i);
+    assert.doesNotMatch(cursorSection, /rgba\(0, 229, 255, 0\.75\)/);
+    assert.match(
+      cursorSection,
+      /\.monaco-workbench:not\(\.vs\):not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{/,
+    );
   });
 });

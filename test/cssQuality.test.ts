@@ -722,6 +722,23 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     const stickyAnimMatch = css.match(/div\.sticky-widget \{\n  animation:([^\n]+)\n\}/);
     assert.ok(stickyAnimMatch, '应包含 div.sticky-widget 动画规则');
     assert.doesNotMatch(stickyAnimMatch[1], /\bforwards\b/);
+
+    // 调试浮动工具栏本体严禁施加 overflow: hidden、backdrop-filter 或包含块建立/定位覆写属性，入场动画仅使用纯透明度且无 forwards
+    const debugToolbarStatic = css.match(/\.debug-toolbar \{\n([\s\S]*?)\n\}/);
+    assert.ok(debugToolbarStatic, '应包含 .debug-toolbar 静态规则');
+    assert.doesNotMatch(debugToolbarStatic[1], /overflow:\s*hidden/);
+    assert.doesNotMatch(debugToolbarStatic[1], /backdrop-filter/);
+    assert.doesNotMatch(debugToolbarStatic[1], /\b(?:transform|filter|contain|isolation|left|top)\s*:/);
+    assert.match(css, /\.debug-toolbar::before \{/);
+    const debugToolbarAnim = css.match(/\.debug-toolbar \{\n  animation:([^\n]+)\n\}/);
+    assert.ok(debugToolbarAnim, '应包含 .debug-toolbar 入场动画规则');
+    assert.match(debugToolbarAnim[1], /\bteririFadeIn\b/);
+    assert.doesNotMatch(debugToolbarAnim[1], /\bforwards\b/);
+
+    // 主侧边栏整栏容器本体严禁施加 backdrop-filter（仅标题栏施加柔化毛玻璃）
+    const sidebarHostMatch = css.match(/\.part\.sidebar \{\n([\s\S]*?)\n\}/);
+    assert.ok(sidebarHostMatch, '应包含 .part.sidebar 静态规则');
+    assert.doesNotMatch(sidebarHostMatch[1], /backdrop-filter/);
   });
 
   it('零模糊恒等滤镜真 none 降级、窗口分屏拖拽保护与无障碍列表排除一致性门禁', () => {
@@ -742,11 +759,11 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     assert.match(zeroBlurCss, /--teriri-backdrop-soft:\s*none;/);
     assert.match(zeroBlurCss, /--teriri-backdrop-strong:\s*none;/);
 
-    // 2. 开启窗口过渡与彩虹光标时，验证分屏拖拽保护、后代终端排除与聚焦态彩虹光标无 will-change: opacity
+    // 2. 开启窗口过渡与彩虹光标（含光晕）时，验证分屏拖拽保护、后代终端排除、聚焦态彩虹光标无 will-change: opacity、浅色禁用外发光与零硬编码 #00e5ff
     const richConfig: TeririStyleConfig = {
       ...DEFAULT_CONFIG,
       modules: { ...DEFAULT_CONFIG.modules, windowTransition: true },
-      cursor: { ...DEFAULT_CONFIG.cursor, style: 'rainbow' },
+      cursor: { ...DEFAULT_CONFIG.cursor, style: 'rainbow', glow: true },
     };
     const richCss = generateCss(richConfig).css;
     assertCssStructureBalanced(richCss, '窗口过渡+彩虹光标');
@@ -756,6 +773,12 @@ describe('CSS 结构完整性、关键帧引用与非合成层动画回归门禁
     );
     assert.match(richCss, /\.monaco-editor\.focused \.cursors-layer/);
     assert.doesNotMatch(richCss, /will-change:\s*opacity/);
+    const cursorSection = richCss.split('/* === 模块：光标个性化 === */')[1]?.split('/* === ')[0] ?? '';
+    assert.doesNotMatch(cursorSection, /#00e5ff/i);
+    assert.match(
+      cursorSection,
+      /\.monaco-workbench:not\(\.vs\):not\(\.hc-black\):not\(\.hc-light\) div\.cursor::after \{/,
+    );
 
     // 3. 无障碍降级规则与 scrollbar 14 项排除清单完全一致且无裸 .monaco-list-row
     assert.equal(LIST_ROW_EXCLUDED_SELECTORS.length, 14);
