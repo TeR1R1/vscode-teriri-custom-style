@@ -44,63 +44,101 @@ export function hasStyleAffectingConfigChange(
 
 export type AutoSyncAction = 'apply' | 'restore' | 'none';
 
+/** 配置变更自动同步判定结果（明确区分立即执行、窗口失焦暂缓与无需同步） */
+export type AutoSyncDecision =
+  | { readonly kind: 'run'; readonly action: 'apply' | 'restore' }
+  | { readonly kind: 'deferUntilFocus'; readonly action: 'apply' | 'restore' }
+  | { readonly kind: 'none' };
+
+/** 外部自定义 CSS 变更同步判定结果（明确区分立即执行、窗口失焦暂缓与无需同步） */
+export type CustomCssSyncDecision = 'run' | 'deferUntilFocus' | 'none';
+
 /**
- * 根据当前配置、变更前启用状态、窗口聚焦状态与事件内容，决定是否需要自动触发样式应用或还原。
+ * 评估一次配置变更事件的自动同步决策：
+ * - 区分“因窗口失焦暂缓（deferUntilFocus）”与“无需同步（none）”；
+ * - 仅当窗口聚焦且满足条件时返回立即执行（run），避免多窗口并发写盘。
+ */
+export function evaluateAutoApplyDecision(params: {
+  event: ConfigChangeChecker;
+  config: TeririStyleConfig;
+  previousEnabled: boolean;
+  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口返回 deferUntilFocus） */
+  isWindowFocused?: boolean;
+}): AutoSyncDecision {
+  const { event, config, previousEnabled, isWindowFocused = true } = params;
+
+  if (!config.autoApplyOnConfigChange) {
+    return { kind: 'none' };
+  }
+
+  if (!hasStyleAffectingConfigChange(event)) {
+    return { kind: 'none' };
+  }
+
+  let action: 'apply' | 'restore' | undefined;
+  if (config.enabled) {
+    action = 'apply';
+  } else if (previousEnabled && !config.enabled) {
+    // 当全局总开关刚从开启切换为关闭时，自动还原已注入样式
+    action = 'restore';
+  }
+
+  if (!action) {
+    return { kind: 'none' };
+  }
+
+  return isWindowFocused
+    ? { kind: 'run', action }
+    : { kind: 'deferUntilFocus', action };
+}
+
+/**
+ * 根据当前配置、变更前启用状态、窗口聚焦状态与事件内容，决定是否需要立即自动触发样式应用或还原。
  */
 export function shouldTriggerAutoApply(params: {
   event: ConfigChangeChecker;
   config: TeririStyleConfig;
   previousEnabled: boolean;
-  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口跳过自动写盘，避免多窗口重复同步） */
+  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口跳过立即写盘，避免多窗口重复同步） */
   isWindowFocused?: boolean;
 }): AutoSyncAction {
-  const { event, config, previousEnabled, isWindowFocused = true } = params;
-
-  if (!isWindowFocused) {
-    return 'none';
-  }
-
-  if (!config.autoApplyOnConfigChange) {
-    return 'none';
-  }
-
-  if (!hasStyleAffectingConfigChange(event)) {
-    return 'none';
-  }
-
-  if (config.enabled) {
-    return 'apply';
-  }
-
-  // 当全局总开关刚从开启切换为关闭时，自动还原已注入样式
-  if (previousEnabled && !config.enabled) {
-    return 'restore';
-  }
-
-  return 'none';
+  const decision = evaluateAutoApplyDecision(params);
+  return decision.kind === 'run' ? decision.action : 'none';
 }
 
 /**
- * 判断外部自定义 CSS 文件变更时是否应触发自动同步：
+ * 评估外部自定义 CSS 文件变更时的同步决策：
+ * - 区分“窗口聚焦立即同步（run）”、“窗口失焦暂缓至重聚焦（deferUntilFocus）”与“无需同步（none）”。
+ */
+export function evaluateCustomCssSyncDecision(params: {
+  config: TeririStyleConfig;
+  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口返回 deferUntilFocus） */
+  isWindowFocused?: boolean;
+}): CustomCssSyncDecision {
+  const { config, isWindowFocused = true } = params;
+
+  if (!config.enabled || !config.autoApplyOnConfigChange) {
+    return 'none';
+  }
+
+  if (config.customCssPath.trim().length === 0) {
+    return 'none';
+  }
+
+  return isWindowFocused ? 'run' : 'deferUntilFocus';
+}
+
+/**
+ * 判断外部自定义 CSS 文件变更时是否应立即触发自动同步：
  * 与 shouldTriggerAutoApply 保持一致，仅在当前窗口聚焦、全局启用、自动联动开启且已配置路径时触发，
  * 避免多窗口同时打开时并发争抢文件锁与重复弹出重载提示。
  */
 export function shouldTriggerCustomCssSync(params: {
   config: TeririStyleConfig;
-  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口跳过自动同步） */
+  /** 当前窗口是否处于聚焦状态（默认 true；非聚焦后台窗口跳过立即同步） */
   isWindowFocused?: boolean;
 }): boolean {
-  const { config, isWindowFocused = true } = params;
-
-  if (!isWindowFocused) {
-    return false;
-  }
-
-  if (!config.enabled || !config.autoApplyOnConfigChange) {
-    return false;
-  }
-
-  return config.customCssPath.trim().length > 0;
+  return evaluateCustomCssSyncDecision(params) === 'run';
 }
 
 /**

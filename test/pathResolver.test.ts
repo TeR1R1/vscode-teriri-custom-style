@@ -147,4 +147,107 @@ describe('路径探测器（injector/pathResolver）', () => {
     assert.ok(linuxRoots.includes('/opt/windsurf'));
     assert.ok(linuxRoots.includes('/home/test/.local/share/windsurf'));
   });
+
+  it('同时存在 electron-browser 与 electron-sandbox 入口时应优先返回 electron-browser', () => {
+    const appRoot = '/usr/share/code/resources/app';
+    const browserEsm =
+      '/usr/share/code/resources/app/out/vs/code/electron-browser/workbench/workbench.esm.html';
+    const sandboxEsm =
+      '/usr/share/code/resources/app/out/vs/code/electron-sandbox/workbench/workbench.esm.html';
+
+    const resolved = resolveWorkbenchHtmlPath({
+      appRoot,
+      platform: 'linux',
+      ...createMockFs([sandboxEsm, browserEsm]),
+    });
+
+    assert.equal(resolved.workbenchHtmlPath, browserEsm);
+    assert.equal(resolved.source, 'appRoot');
+  });
+
+  it('显式传入非空 appRoot 但未命中时应默认抛出 TARGET_NOT_FOUND 而非静默回退 systemScan，开启 allowSystemScanFallback 后允许回退', () => {
+    const otherEditorHtml =
+      '/usr/share/cursor/resources/app/out/vs/code/electron-browser/workbench/workbench.esm.html';
+    const mockFs = createMockFs([otherEditorHtml]);
+
+    assert.throws(
+      () =>
+        resolveWorkbenchHtmlPath({
+          appRoot: '/opt/portable-vscode/resources/app',
+          platform: 'linux',
+          homeDir: '/home/alice',
+          ...mockFs,
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof InjectorError);
+        assert.equal(err.code, 'TARGET_NOT_FOUND');
+        assert.match(err.toUserMessage(), /teririStyle\.workbenchHtmlPath/);
+        return true;
+      },
+    );
+
+    const fallbackResolved = resolveWorkbenchHtmlPath({
+      appRoot: '/opt/portable-vscode/resources/app',
+      allowSystemScanFallback: true,
+      platform: 'linux',
+      homeDir: '/home/alice',
+      ...mockFs,
+    });
+    assert.equal(fallbackResolved.workbenchHtmlPath, otherEditorHtml);
+    assert.equal(fallbackResolved.source, 'systemScan');
+  });
+
+  it('customPath 应拒绝相对路径、包含 .. 的穿越路径及非 .html/.htm 普通文件，并接受大小写 .html/.htm 与 ~/ 展开路径', () => {
+    const mockFs = createMockFs([
+      'workbench.html',
+      './workbench.html',
+      '/etc/hosts',
+      '/tmp/package.json',
+      '/home/alice/vscode/workbench.HTML',
+      '/custom/code/workbench.htm',
+    ]);
+
+    for (const invalidPath of [
+      'workbench.html',
+      './workbench.html',
+      '/opt/code/../../etc/hosts',
+      '~/../etc/hosts',
+      '/etc/hosts',
+      '/tmp/package.json',
+    ]) {
+      assert.throws(
+        () =>
+          resolveWorkbenchHtmlPath({
+            customPath: invalidPath,
+            platform: 'linux',
+            homeDir: '/home/alice',
+            ...mockFs,
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof InjectorError);
+          assert.equal(err.code, 'CUSTOM_PATH_INVALID');
+          return true;
+        },
+        `非法 customPath 应被拦截：${invalidPath}`,
+      );
+    }
+
+    const homeExpanded = resolveWorkbenchHtmlPath({
+      customPath: '~/vscode/workbench.HTML',
+      platform: 'linux',
+      homeDir: '/home/alice',
+      ...mockFs,
+    });
+    assert.equal(homeExpanded.workbenchHtmlPath, '/home/alice/vscode/workbench.HTML');
+    assert.equal(homeExpanded.source, 'custom');
+
+    const htmResolved = resolveWorkbenchHtmlPath({
+      customPath: '/custom/code/workbench.htm',
+      platform: 'linux',
+      homeDir: '/home/alice',
+      ...mockFs,
+    });
+    assert.equal(htmResolved.workbenchHtmlPath, '/custom/code/workbench.htm');
+    assert.equal(htmResolved.source, 'custom');
+  });
 });

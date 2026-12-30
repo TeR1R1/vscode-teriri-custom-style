@@ -3,8 +3,8 @@ import * as vscode from 'vscode';
 import { AUTO_APPLY_DEBOUNCE_MS, CONFIG_SECTION } from '../constants';
 import {
   DebouncedTaskRunner,
-  shouldTriggerAutoApply,
-  shouldTriggerCustomCssSync,
+  evaluateAutoApplyDecision,
+  evaluateCustomCssSyncDecision,
 } from '../config/autoSync';
 import { parseConfig } from '../config/parser';
 import { getResettableConfigKeys, MODULE_METADATA } from '../config/presets';
@@ -17,6 +17,7 @@ import {
   deriveOwnerIdFromExtensionPath,
   FileInjectorOptions,
   getBackupPath,
+  hasOwnerInjectedPath,
   restoreFile,
 } from '../injector/fileInjector';
 import { isHtmlPatched } from '../injector/htmlPatcher';
@@ -49,15 +50,27 @@ export interface ApplyStyleOptions {
   silentOnNoop?: boolean;
 }
 
+/** 窗口失焦期间登记的待补同步动作 */
+export interface PendingFocusSyncAction {
+  readonly action: 'apply' | 'restore';
+  readonly reasonLabel: string;
+}
+
 /**
  * 样式核心服务：统一协调配置读取、批量写入、样式注入/还原、
- * 重入抑制防抖联动、主题监听与状态栏刷新。
+ * 重入抑制防抖联动、失焦补同步、升级覆写自检、主题监听与状态栏刷新。
  */
 export class StyleService implements vscode.Disposable {
   private pendingReload = false;
   private lastKnownEnabled: boolean;
   private pendingAutoAction: 'apply' | 'restore' = 'apply';
   private pendingAutoReason = '检测到配置变更';
+  private pendingFocusSyncAction: PendingFocusSyncAction | undefined;
+  private upgradeOverwritePromptShown = false;
+  private upgradeOverwriteCheckPendingOnFocus = false;
+  private upgradeOverwriteCheckInFlight = false;
+  private startupUpgradeCheckTimer: ReturnType<typeof setTimeout> | undefined;
+  private disposed = false;
   private lastCustomCssWatcherError: string | undefined;
   private readonly debouncedRunner: DebouncedTaskRunner;
   private readonly customCssWatcher: CustomCssWatcher;
@@ -108,6 +121,15 @@ export class StyleService implements vscode.Disposable {
     return this.pendingReload;
   }
 
+  /** 获取当前窗口失焦期间暂存的待补同步动作（只读快照） */
+  public getPendingFocusSyncAction(): PendingFocusSyncAction | undefined {
+    return this.pendingFocusSyncAction;
+  }
+
+  private clearPendingFocusSync(): void {
+    this.pendingFocusSyncAction = undefined;
+  }
+
   /** 当前是否运行在不支持本地桌面注入的浏览器 Web 宿主 */
   public isWebHost(): boolean {
     return vscode.env.uiKind === vscode.UIKind.Web;
@@ -147,12 +169,23 @@ export class StyleService implements vscode.Disposable {
         appRoot: vscode.env.appRoot,
       });
       const content = fs.readFileSync(resolved.workbenchHtmlPath, 'utf8');
+      let realTargetPath = resolved.workbenchHtmlPath;
+      try {
+        realTargetPath = fs.realpathSync(resolved.workbenchHtmlPath);
+      } catch {
+        // 解析真实路径失败时安全回退到原始路径
+      }
+      const realBackupPath = getBackupPath(realTargetPath);
+      const legacyBackupPath = getBackupPath(resolved.workbenchHtmlPath);
+      const hasBackup =
+        fs.existsSync(realBackupPath) ||
+        (legacyBackupPath !== realBackupPath && fs.existsSync(legacyBackupPath));
       return {
         resolved: true,
         targetPath: resolved.workbenchHtmlPath,
         source: resolved.source,
         isPatched: isHtmlPatched(content),
-        hasBackup: fs.existsSync(getBackupPath(resolved.workbenchHtmlPath)),
+        hasBackup,
       };
     } catch (error) {
       const errorMessage =
@@ -285,6 +318,7 @@ export class StyleService implements vscode.Disposable {
     options: { applyAfter?: boolean; reasonLabel?: string } = {},
   ): Promise<void> {
     const { applyAfter = true, reasonLabel } = options;
+    this.clearPendingFocusSync();
 
     await this.debouncedRunner.runSuppressed(async () => {
       const wsConfig = vscode.workspace.getConfiguration(CONFIG_SECTION);
@@ -317,6 +351,9 @@ export class StyleService implements vscode.Disposable {
   public async applyCurrentStyle(
     options: ApplyStyleOptions = {},
   ): Promise<void> {
+    this.clearPendingFocusSync();
+    this.upgradeOverwriteCheckPendingOnFocus = false;
+
     if (this.isWebHost()) {
       this.refreshStatusBar();
       throw createUnsupportedHostError();
@@ -410,14 +447,17 @@ export class StyleService implements vscode.Disposable {
    * 禁用样式并还原原始 workbench.html。
    */
   public async disableAndRestore(
-    options: { updateEnabledSetting?: boolean } = {},
+    options: { updateEnabledSetting?: boolean; silentOnNoop?: boolean } = {},
   ): Promise<void> {
+    this.clearPendingFocusSync();
+    this.upgradeOverwriteCheckPendingOnFocus = false;
+
     if (this.isWebHost()) {
       this.refreshStatusBar();
       throw createUnsupportedHostError();
     }
 
-    const { updateEnabledSetting = true } = options;
+    const { updateEnabledSetting = true, silentOnNoop = false } = options;
 
     if (updateEnabledSetting) {
       await this.debouncedRunner.runSuppressed(async () => {
@@ -444,9 +484,11 @@ export class StyleService implements vscode.Disposable {
     );
     if (result.action === 'noop') {
       this.refreshStatusBar(config);
-      this.showNonBlockingInfo(
-        formatNotification('当前未检测到已注入的样式，无需还原。'),
-      );
+      if (!silentOnNoop) {
+        this.showNonBlockingInfo(
+          formatNotification('当前未检测到已注入的样式，无需还原。'),
+        );
+      }
       return;
     }
 
@@ -476,6 +518,7 @@ export class StyleService implements vscode.Disposable {
    * 恢复全部扩展配置为默认值，并自动重新应用一次样式。
    */
   public async resetAllSettings(): Promise<void> {
+    this.clearPendingFocusSync();
     const keys = getResettableConfigKeys();
     await this.debouncedRunner.runSuppressed(async () => {
       const wsConfig = vscode.workspace.getConfiguration(CONFIG_SECTION);
@@ -494,7 +537,9 @@ export class StyleService implements vscode.Disposable {
   /**
    * 响应 vscode.workspace.onDidChangeConfiguration：
    * 1. 立即刷新状态栏；
-   * 2. 若启用了 autoApplyOnConfigChange 且非内部批量写入窗口，按 600ms 防抖自动应用或还原。
+   * 2. 若启用了 autoApplyOnConfigChange 且非内部批量写入窗口：
+   *    - 窗口聚焦时按 600ms 防抖自动应用或还原；
+   *    - 窗口失焦时登记待同步动作，待窗口重新聚焦后自动补触发。
    */
   public handleConfigurationChange(
     event: vscode.ConfigurationChangeEvent,
@@ -512,6 +557,7 @@ export class StyleService implements vscode.Disposable {
 
     if (this.isWebHost()) {
       this.debouncedRunner.cancel();
+      this.clearPendingFocusSync();
       return;
     }
 
@@ -521,23 +567,188 @@ export class StyleService implements vscode.Disposable {
 
     if (!config.autoApplyOnConfigChange) {
       this.debouncedRunner.cancel();
+      this.clearPendingFocusSync();
       return;
     }
 
-    const action = shouldTriggerAutoApply({
+    const decision = evaluateAutoApplyDecision({
       event,
       config,
       previousEnabled,
       isWindowFocused: vscode.window.state.focused,
     });
 
-    if (action === 'none') {
+    if (decision.kind === 'none') {
       return;
     }
 
-    this.pendingAutoAction = action;
+    if (decision.kind === 'deferUntilFocus') {
+      this.pendingFocusSyncAction = {
+        action: decision.action,
+        reasonLabel: '检测到配置变更',
+      };
+      return;
+    }
+
+    this.clearPendingFocusSync();
+    this.pendingAutoAction = decision.action;
     this.pendingAutoReason = '检测到配置变更';
     this.debouncedRunner.schedule();
+  }
+
+  /**
+   * 响应 vscode.window.onDidChangeWindowState：
+   * 当窗口重新获得焦点时：
+   * 1. 若启动期升级覆写自检曾因失焦被推迟，则异步补执行一次自检；
+   * 2. 若失焦期间登记了待同步动作，则经防抖调度器补触发幂等同步。
+   */
+  public handleWindowStateChange(state: vscode.WindowState): void {
+    if (!state.focused || this.disposed) {
+      return;
+    }
+
+    if (this.isWebHost()) {
+      this.clearPendingFocusSync();
+      this.upgradeOverwriteCheckPendingOnFocus = false;
+      return;
+    }
+
+    if (
+      this.upgradeOverwriteCheckPendingOnFocus &&
+      !this.upgradeOverwritePromptShown
+    ) {
+      this.upgradeOverwriteCheckPendingOnFocus = false;
+      void this.checkForUpgradeOverwrite();
+    }
+
+    const pending = this.pendingFocusSyncAction;
+    if (!pending) {
+      return;
+    }
+
+    this.clearPendingFocusSync();
+    const config = this.readConfig();
+    if (!config.autoApplyOnConfigChange) {
+      return;
+    }
+
+    this.pendingAutoAction = pending.action;
+    this.pendingAutoReason = pending.reasonLabel;
+    this.debouncedRunner.schedule();
+  }
+
+  /**
+   * 在扩展激活后异步非阻塞调度一次升级覆写自检，避免阻塞 activate() 返回。
+   */
+  public scheduleStartupUpgradeCheck(): void {
+    if (this.disposed || this.isWebHost()) {
+      return;
+    }
+    if (this.startupUpgradeCheckTimer !== undefined) {
+      clearTimeout(this.startupUpgradeCheckTimer);
+    }
+    this.startupUpgradeCheckTimer = setTimeout(() => {
+      this.startupUpgradeCheckTimer = undefined;
+      void this.checkForUpgradeOverwrite();
+    }, 0);
+  }
+
+  /**
+   * 激活期升级覆写自检：
+   * 仅在非 Web 宿主、config.enabled 为 true、目标路径解析成功、磁盘文件未注入、
+   * 且持久化状态存在当前 ownerId 对该归一化真实路径的历史注入记录时，判定为疑似编辑器升级覆写。
+   * - 非聚焦窗口仅静默刷新状态栏并推迟至重聚焦时提示；
+   * - 聚焦窗口每次会话最多弹出一次非阻塞提示，提供“重新应用样式”与“忽略”按钮。
+   */
+  public async checkForUpgradeOverwrite(): Promise<boolean> {
+    if (
+      this.disposed ||
+      this.upgradeOverwritePromptShown ||
+      this.upgradeOverwriteCheckInFlight ||
+      this.isWebHost()
+    ) {
+      return false;
+    }
+
+    this.upgradeOverwriteCheckInFlight = true;
+    try {
+      const config = this.readConfig();
+      if (!config.enabled) {
+        this.upgradeOverwriteCheckPendingOnFocus = false;
+        return false;
+      }
+
+      let resolvedPath: string;
+      try {
+        resolvedPath = resolveWorkbenchHtmlPath({
+          customPath: config.workbenchHtmlPath,
+          appRoot: vscode.env.appRoot,
+        }).workbenchHtmlPath;
+      } catch {
+        return false;
+      }
+
+      let htmlContent: string;
+      try {
+        htmlContent = await fs.promises.readFile(resolvedPath, 'utf8');
+      } catch {
+        return false;
+      }
+
+      if (this.disposed) {
+        return false;
+      }
+
+      if (isHtmlPatched(htmlContent)) {
+        this.upgradeOverwriteCheckPendingOnFocus = false;
+        return false;
+      }
+
+      if (!hasOwnerInjectedPath(resolvedPath, this.getInjectorOptions())) {
+        this.upgradeOverwriteCheckPendingOnFocus = false;
+        return false;
+      }
+
+      this.refreshStatusBar(config);
+
+      if (!vscode.window.state.focused) {
+        this.upgradeOverwriteCheckPendingOnFocus = true;
+        return false;
+      }
+
+      this.upgradeOverwritePromptShown = true;
+      this.upgradeOverwriteCheckPendingOnFocus = false;
+
+      const reapplyBtn = BUTTON_LABELS.reapplyStyle;
+      const ignoreBtn = BUTTON_LABELS.ignore;
+      const promptMessage = formatNotification(
+        '检测到编辑器更新后原有样式注入已被覆盖，是否立即重新应用样式？',
+      );
+
+      void Promise.resolve(
+        vscode.window.showInformationMessage(
+          promptMessage,
+          reapplyBtn,
+          ignoreBtn,
+        ),
+      )
+        .then(async (choice) => {
+          if (choice === reapplyBtn && !this.disposed) {
+            await this.applyCurrentStyle({
+              reasonLabel: '编辑器更新后恢复样式',
+            });
+          }
+        })
+        .catch((error) => {
+          void this.reportError(error, '重新应用样式').catch(() => {
+            // 忽略错误弹窗自身异常，避免产生未处理的 Promise 拒绝
+          });
+        });
+
+      return true;
+    } finally {
+      this.upgradeOverwriteCheckInFlight = false;
+    }
   }
 
   /**
@@ -569,15 +780,24 @@ export class StyleService implements vscode.Disposable {
       return;
     }
     const config = this.readConfig();
-    if (
-      !shouldTriggerCustomCssSync({
-        config,
-        isWindowFocused: vscode.window.state.focused,
-      })
-    ) {
+    const decision = evaluateCustomCssSyncDecision({
+      config,
+      isWindowFocused: vscode.window.state.focused,
+    });
+
+    if (decision === 'none') {
       return;
     }
 
+    if (decision === 'deferUntilFocus') {
+      this.pendingFocusSyncAction = {
+        action: 'apply',
+        reasonLabel: '检测到外部自定义 CSS 变更',
+      };
+      return;
+    }
+
+    this.clearPendingFocusSync();
     this.pendingAutoAction = 'apply';
     this.pendingAutoReason = '检测到外部自定义 CSS 变更';
     this.debouncedRunner.schedule();
@@ -593,7 +813,10 @@ export class StyleService implements vscode.Disposable {
     }
     try {
       if (this.pendingAutoAction === 'restore') {
-        await this.disableAndRestore({ updateEnabledSetting: false });
+        await this.disableAndRestore({
+          updateEnabledSetting: false,
+          silentOnNoop: true,
+        });
       } else {
         await this.applyCurrentStyle({
           reasonLabel: this.pendingAutoReason,
@@ -632,6 +855,13 @@ export class StyleService implements vscode.Disposable {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.clearPendingFocusSync();
+    this.upgradeOverwriteCheckPendingOnFocus = false;
+    if (this.startupUpgradeCheckTimer !== undefined) {
+      clearTimeout(this.startupUpgradeCheckTimer);
+      this.startupUpgradeCheckTimer = undefined;
+    }
     this.customCssWatcher.dispose();
     this.debouncedRunner.dispose();
     this.statusBar.dispose();

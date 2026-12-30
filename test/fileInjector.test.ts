@@ -9,6 +9,8 @@ import {
   deriveOwnerIdFromExtensionPath,
   getBackupPath,
   getLockPath,
+  hasOwnerInjectedPath,
+  normalizePathKey,
   readPersistedState,
   restoreFile,
 } from '../src/injector/fileInjector';
@@ -689,6 +691,150 @@ describe('文件级注入与备份恢复引擎（injector/fileInjector）', () =
       for (const item of targets) {
         assert.deepEqual(rawJson.owners[item.ownerId]?.injectedPaths, [item.htmlPath]);
       }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('只读软链目录指向可写物理文件时，主备份应落在真实文件同目录且不报 PERMISSION_DENIED，同时兼容清理旧版软链目录遗留备份', async () => {
+    if (process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0)) {
+      return;
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-ro-symlink-'));
+    const realDir = path.join(tmpDir, 'real');
+    const linkDir = path.join(tmpDir, 'link-ro');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.mkdirSync(linkDir, { recursive: true });
+
+    const realTarget = path.join(realDir, 'workbench.esm.html');
+    const symlinkTarget = path.join(linkDir, 'workbench.esm.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+
+    fs.writeFileSync(realTarget, CLEAN_HTML, 'utf8');
+    fs.symlinkSync(realTarget, symlinkTarget);
+    fs.chmodSync(linkDir, 0o555);
+
+    try {
+      const realResolved = fs.realpathSync(realTarget);
+      const realBackupPath = getBackupPath(realResolved);
+      const legacyBackupPath = getBackupPath(symlinkTarget);
+
+      // 1. 在只读软链目录场景下注入与还原均不应抛出 PERMISSION_DENIED
+      const injected = await applyCssToFile(symlinkTarget, '.ro-symlink { opacity: 0.9; }', {
+        stateFilePath,
+        platform: 'linux',
+      });
+      assert.equal(injected.action, 'injected');
+      assert.equal(injected.backupPath, realBackupPath);
+      assert.equal(fs.existsSync(realBackupPath), true);
+      assert.equal(fs.existsSync(legacyBackupPath), false);
+      assert.equal(isHtmlPatched(fs.readFileSync(realTarget, 'utf8')), true);
+
+      const restored = await restoreFile(symlinkTarget, {
+        stateFilePath,
+        platform: 'linux',
+      });
+      assert.equal(restored.action, 'restored');
+      assert.equal(fs.readFileSync(realTarget, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.existsSync(realBackupPath), false);
+
+      // 2. 兼容读取与清理旧版软链目录遗留备份（恢复目录可写以模拟历史版本遗留的 legacyBackupPath）
+      fs.chmodSync(linkDir, 0o755);
+      await applyCssToFile(symlinkTarget, '.legacy-backup-test {}', { stateFilePath });
+      // 删除真实路径备份，仅保留旧版软链路径备份
+      fs.unlinkSync(realBackupPath);
+      fs.writeFileSync(legacyBackupPath, CLEAN_HTML, 'utf8');
+
+      const restoredFromLegacy = await restoreFile(symlinkTarget, { stateFilePath });
+      assert.equal(restoredFromLegacy.action, 'restored');
+      assert.equal(fs.readFileSync(realTarget, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.existsSync(legacyBackupPath), false);
+    } finally {
+      fs.chmodSync(linkDir, 0o755);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('多编辑器分别通过软链与真实路径注入同一物理文件时，先卸载软链侧不得误清空物理文件，全部卸载后应安全还原', async () => {
+    if (process.platform === 'win32') {
+      return;
+    }
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-symlink-owners-'));
+    const realDir = path.join(tmpDir, 'real');
+    const linkDir = path.join(tmpDir, 'link');
+    fs.mkdirSync(realDir, { recursive: true });
+    fs.mkdirSync(linkDir, { recursive: true });
+
+    const realTarget = path.join(realDir, 'workbench.esm.html');
+    const symlinkTarget = path.join(linkDir, 'workbench.esm.html');
+    const stateFilePath = path.join(tmpDir, 'state.json');
+
+    fs.writeFileSync(realTarget, CLEAN_HTML, 'utf8');
+    fs.symlinkSync(realTarget, symlinkTarget);
+
+    const editorAOwner = deriveOwnerIdFromExtensionPath(
+      path.join(tmpDir, 'editor-a', 'extensions', 'teriri-1.0.0'),
+    );
+    const editorBOwner = deriveOwnerIdFromExtensionPath(
+      path.join(tmpDir, 'editor-b', 'extensions', 'teriri-1.0.0'),
+    );
+
+    try {
+      // 软链路径与真实路径应归一化为同一去重键
+      assert.equal(normalizePathKey(symlinkTarget), normalizePathKey(realTarget));
+      // 不存在的路径应安全回退至 path.resolve
+      const missingPath = path.join(tmpDir, 'not-exist.html');
+      assert.equal(normalizePathKey(missingPath), path.resolve(missingPath));
+
+      // 编辑器 A 通过软链注入，编辑器 B 通过真实路径注入
+      await applyCssToFile(symlinkTarget, '.shared-a {}', {
+        stateFilePath,
+        ownerId: editorAOwner,
+      });
+      await applyCssToFile(realTarget, '.shared-b {}', {
+        stateFilePath,
+        ownerId: editorBOwner,
+      });
+
+      assert.equal(
+        hasOwnerInjectedPath(realTarget, { stateFilePath, ownerId: editorAOwner }),
+        true,
+      );
+      assert.equal(
+        hasOwnerInjectedPath(symlinkTarget, { stateFilePath, ownerId: editorBOwner }),
+        true,
+      );
+
+      // 仅卸载编辑器 A：物理文件仍被 B 持有，不得被还原，仅移除 A 的归属记录
+      const cleanupA = await cleanupAllInjectedFiles({
+        stateFilePath,
+        ownerId: editorAOwner,
+      });
+      assert.equal(cleanupA.failed.length, 0);
+      assert.deepEqual(cleanupA.restored, []);
+      assert.equal(isHtmlPatched(fs.readFileSync(realTarget, 'utf8')), true);
+      assert.equal(fs.existsSync(getBackupPath(fs.realpathSync(realTarget))), true);
+      assert.equal(
+        hasOwnerInjectedPath(realTarget, { stateFilePath, ownerId: editorAOwner }),
+        false,
+      );
+      assert.equal(
+        hasOwnerInjectedPath(realTarget, { stateFilePath, ownerId: editorBOwner }),
+        true,
+      );
+
+      // 继续卸载最后一个归属者编辑器 B：物理文件应被安全还原并清理备份
+      const cleanupB = await cleanupAllInjectedFiles({
+        stateFilePath,
+        ownerId: editorBOwner,
+      });
+      assert.equal(cleanupB.failed.length, 0);
+      assert.equal(cleanupB.restored.length, 1);
+      assert.equal(fs.readFileSync(realTarget, 'utf8'), CLEAN_HTML);
+      assert.equal(fs.existsSync(getBackupPath(fs.realpathSync(realTarget))), false);
+      assert.deepEqual(readPersistedState(stateFilePath).owners, {});
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

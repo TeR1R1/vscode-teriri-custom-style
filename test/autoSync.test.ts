@@ -4,6 +4,8 @@ import { DEFAULT_CONFIG } from '../src/config/defaults';
 import {
   ConfigChangeChecker,
   DebouncedTaskRunner,
+  evaluateAutoApplyDecision,
+  evaluateCustomCssSyncDecision,
   hasStyleAffectingConfigChange,
   shouldTriggerAutoApply,
   shouldTriggerCustomCssSync,
@@ -221,6 +223,102 @@ describe('配置变更防抖联动与状态栏视图模型（config/autoSync & u
         isWindowFocused: true,
       }),
       false,
+    );
+  });
+
+  it('evaluateAutoApplyDecision 与 evaluateCustomCssSyncDecision 应准确区分失焦暂缓（deferUntilFocus）与无需同步（none）', () => {
+    const blurEvent = createMockEvent(['teririStyle.visual.blur']);
+    const disableEvent = createMockEvent(['teririStyle.enabled']);
+    const uiOnlyEvent = createMockEvent(['teririStyle.reloadStrategy']);
+
+    assert.deepEqual(
+      evaluateAutoApplyDecision({
+        event: blurEvent,
+        config: { ...DEFAULT_CONFIG, enabled: true },
+        previousEnabled: true,
+        isWindowFocused: false,
+      }),
+      { kind: 'deferUntilFocus', action: 'apply' },
+    );
+
+    assert.deepEqual(
+      evaluateAutoApplyDecision({
+        event: disableEvent,
+        config: { ...DEFAULT_CONFIG, enabled: false },
+        previousEnabled: true,
+        isWindowFocused: false,
+      }),
+      { kind: 'deferUntilFocus', action: 'restore' },
+    );
+
+    assert.deepEqual(
+      evaluateAutoApplyDecision({
+        event: blurEvent,
+        config: { ...DEFAULT_CONFIG, enabled: true },
+        previousEnabled: true,
+        isWindowFocused: true,
+      }),
+      { kind: 'run', action: 'apply' },
+    );
+
+    assert.deepEqual(
+      evaluateAutoApplyDecision({
+        event: uiOnlyEvent,
+        config: { ...DEFAULT_CONFIG, enabled: true },
+        previousEnabled: true,
+        isWindowFocused: false,
+      }),
+      { kind: 'none' },
+    );
+
+    assert.deepEqual(
+      evaluateAutoApplyDecision({
+        event: blurEvent,
+        config: {
+          ...DEFAULT_CONFIG,
+          enabled: true,
+          autoApplyOnConfigChange: false,
+        },
+        previousEnabled: true,
+        isWindowFocused: false,
+      }),
+      { kind: 'none' },
+    );
+
+    const configWithCss = {
+      ...DEFAULT_CONFIG,
+      enabled: true,
+      autoApplyOnConfigChange: true,
+      customCssPath: '/tmp/custom.css',
+    };
+
+    assert.equal(
+      evaluateCustomCssSyncDecision({
+        config: configWithCss,
+        isWindowFocused: false,
+      }),
+      'deferUntilFocus',
+    );
+    assert.equal(
+      evaluateCustomCssSyncDecision({
+        config: configWithCss,
+        isWindowFocused: true,
+      }),
+      'run',
+    );
+    assert.equal(
+      evaluateCustomCssSyncDecision({
+        config: { ...configWithCss, enabled: false },
+        isWindowFocused: false,
+      }),
+      'none',
+    );
+    assert.equal(
+      evaluateCustomCssSyncDecision({
+        config: { ...configWithCss, customCssPath: '' },
+        isWindowFocused: false,
+      }),
+      'none',
     );
   });
 
