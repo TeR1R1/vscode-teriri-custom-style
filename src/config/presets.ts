@@ -37,7 +37,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'tabs',
     configKey: 'modules.tabs',
     label: '标签页动效',
-    description: '新建、移动、激活与悬停标签页动画（支持 flip / scale / slide 三种风格）',
+    description: '新建入场（支持 flip / scale / slide 三种风格）、激活脉冲与悬停色效',
   },
   {
     key: 'commandPalette',
@@ -73,7 +73,7 @@ export const MODULE_METADATA: readonly ModuleMetadataItem[] = [
     key: 'scrollbar',
     configKey: 'modules.scrollbar',
     label: '滚动条与列表动效',
-    description: '圆角滚动条外观，以及列表渲染侧滑入场与聚焦放大过渡动效',
+    description: '圆角滚动条外观，以及列表侧滑入场与悬停/聚焦水平位移过渡动效',
   },
   {
     key: 'panel',

@@ -39,17 +39,19 @@
 
 ## 效果预览
 
+> **说明**：下方预览 GIF 录制自经典全开效果（对应内置「**炫彩经典**」预设）。现行版本已新增底部面板、副侧边栏、模态对话框/Peek 视图与顶部自定义标题栏模块，且默认「**均衡默认**」预设采用收敛后的 `2px` 单色无光晕光标并默认关闭侧边栏 Emoji 指示图标；所有动效均已收敛至纯合成层渲染。
+
 ### 1. 主区域
 
 - **切换动画** 🎇：添加非线性进入动画。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%88%87%E6%8D%A2%E5%8A%A8%E7%94%BB.gif" alt="主区域-切换动画" />
 
-- **标签栏动画** 🔮：支持 3D 翻转（`flip`）、缩放弹出（`scale`）、横向滑入（`slide`）三种风格及非线性移动与交互动画。
+- **标签栏动画** 🔮：支持 3D 翻转（`flip`）、缩放弹出（`scale`）、横向滑入（`slide`）三种新建入场风格，以及激活脉冲与悬停色效。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E6%A0%87%E7%AD%BE%E6%A0%8F%E5%8A%A8%E7%94%BB.gif" alt="主区域-标签栏动画" />
 
-- **代码提示** 🔎：毛玻璃、圆角、排版优化与非线性移动/进入动画。
+- **代码提示** 🔎：毛玻璃、圆角、排版优化与纯合成层入场动画。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E4%BB%A3%E7%A0%81%E6%8F%90%E7%A4%BA.gif" alt="主区域-代码提示" />
 
@@ -57,7 +59,7 @@
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E9%A1%B6%E9%83%A8%E5%AE%9A%E4%BD%8D%E5%AF%BC%E8%88%AA.gif" alt="主区域-顶部定位导航" />
 
-- **顶部粘性代码导航（Sticky Scroll）** 🧲：毛玻璃背景、非线性进入与高度平滑过渡。
+- **顶部粘性代码导航（Sticky Scroll）** 🧲：毛玻璃背景与顶部入场动画。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E9%A1%B6%E9%83%A8%E7%B2%98%E6%80%A7%E4%BB%A3%E7%A0%81%E5%AF%BC%E8%88%AA.gif" alt="主区域-顶部粘性代码导航" />
 
@@ -65,7 +67,7 @@
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%85%B3%E9%94%AE%E5%AD%97%E9%AB%98%E4%BA%AE(mtk4).gif" alt="主区域-关键字高亮" />
 
-- **光标动画** 📍：炫酷 RGB 彩虹流光 / 单色发光光晕，搭配顺滑贝塞尔曲线移动。
+- **光标动画** 📍：支持 RGB 彩虹流光渐变与单色自定义光标及柔和发光光晕（默认「均衡默认」预设为 `2px` 单色无光晕光标，彩虹流光与光晕可切换「炫彩经典」预设或手动开启；浅色与高对比度主题自动关闭光晕）。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%85%89%E6%A0%87%E5%8A%A8%E7%94%BB.gif" alt="主区域-光标动画" />
 
@@ -73,7 +75,7 @@
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E5%BF%AB%E6%8D%B7%E6%93%8D%E4%BD%9C%E7%AA%97%E5%8F%A3.gif" alt="主区域-快捷操作窗口" />
 
-- **悬停提示框** 🎈：圆角毛玻璃与非线性移动/入场。
+- **悬停提示框** 🎈：圆角毛玻璃、断行防溢出排版优化与纯合成层入场动画。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E4%B8%BB%E5%8C%BA%E5%9F%9F-%E9%BC%A0%E6%A0%87%E6%82%AC%E5%81%9C%E4%BB%A3%E7%A0%81%E6%8F%90%E7%A4%BA.gif" alt="主区域-鼠标悬停代码提示" />
 
@@ -87,11 +89,11 @@
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E7%89%87%E5%8C%BA1-%E5%88%87%E6%8D%A2%E5%8A%A8%E7%94%BB.gif" alt="片区1-切换动画" />
 
-- **资源管理器** 🗂：文件列表入场与交互动画、文件状态指示图标。
+- **资源管理器** 🗂：文件列表纯合成层入场与选中过渡动画，以及可选的 Emoji 文件状态指示图标（默认关闭，受 `teririStyle.sidebar.showEmojiIndicator` 控制）。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E7%89%87%E5%8C%BA1-%E8%B5%84%E6%BA%90%E7%AE%A1%E7%90%86%E5%99%A8.gif" alt="片区1-资源管理器" />
 
-- **查找替换** 🔍：平滑弹出与交互过渡。
+- **查找替换** 🔍：毛玻璃、圆角、边框与阴影外观，以及纯合成层入场动效。
 
   <img src="https://raw.githubusercontent.com/TeR1R1/vscode-teriri-custom-style/main/Preview/GIF/%E7%89%87%E5%8C%BA1-%E6%9F%A5%E6%89%BE%E6%9B%BF%E6%8D%A2.gif" alt="片区1-查找替换" />
 
@@ -188,13 +190,13 @@
 | `teririStyle.modules.glassmorphism` | `boolean` | `true` | 毛玻璃与背景透明基础支持（工作台底色统一、标签栏透明与温和半透明输入框底色、纵横向分屏分割线边框与基础列表行圆角） |
 | `teririStyle.modules.sidebar` | `boolean` | `true` | 侧边栏与资源管理器样式及动效（文件列表纯合成层入场与选中过渡、可选 Emoji 状态指示图标与扩展列表位偏移保护） |
 | `teririStyle.modules.editor` | `boolean` | `true` | 编辑器区域（当前行号放大高亮、顶部粘性代码导航毛玻璃、面包屑入场动画与关键字高亮光效） |
-| `teririStyle.modules.tabs` | `boolean` | `true` | 标签页样式与新建/移动/激活/悬停动效 |
+| `teririStyle.modules.tabs` | `boolean` | `true` | 标签页样式、新建入场（`flip` / `scale` / `slide`）、激活脉冲与悬停色效 |
 | `teririStyle.modules.commandPalette` | `boolean` | `true` | 命令面板与浮层弹窗（Quick Input 命令框、顶部命令中心、查找替换与终端简易查找、代码补全、参数提示、符号重命名外框、调试浮动工具栏、悬停提示框与内联对话浮层） |
 | `teririStyle.modules.statusBar` | `boolean` | `true` | 底部状态栏圆角、微透明玻璃质感与状态项交互过渡 |
 | `teririStyle.modules.activityBar` | `boolean` | `true` | 活动栏（左/右/顶/底布局）图标过渡、微透明背景、分隔边框与选中高亮动效 |
 | `teririStyle.modules.notifications` | `boolean` | `true` | 通知中心与弹出通知毛玻璃背景、圆角及入场动效 |
 | `teririStyle.modules.menus` | `boolean` | `true` | 右键菜单、上下文下拉浮层与代码操作菜单（Quick Fix / 重构）的毛玻璃、圆角及入场动效 |
-| `teririStyle.modules.scrollbar` | `boolean` | `true` | 滚动条圆角外观、列表侧滑入场与聚焦放大过渡动效 |
+| `teririStyle.modules.scrollbar` | `boolean` | `true` | 滚动条圆角外观、列表侧滑入场与悬停/聚焦水平位移过渡动效 |
 | `teririStyle.modules.panel` | `boolean` | `true` | 底部面板（终端、输出、问题与调试控制台）四向标题栏圆角、对称分隔边框、微透明表面与标签切换纯合成层动效（不影响终端画布文字清晰度） |
 | `teririStyle.modules.auxiliaryBar` | `boolean` | `true` | 副侧边栏（Chat / 大纲 / 辅助视图）微透明表面、左右停靠对称边框、列表行圆角与标签/视图切换纯合成层动效 |
 | `teririStyle.modules.dialogs` | `boolean` | `true` | 模态确认对话框与内联 Peek 视图的毛玻璃质感、圆角阴影与纯合成层入场动画 |
@@ -230,7 +232,7 @@
 | `teririStyle.theme.mode` | `'auto' \| 'dark' \| 'light'` | `'auto'` | 毛玻璃、边框与阴影的深浅色及高对比度适配策略：`auto` 通过纯 CSS 随当前 VS Code 深色/浅色/高对比度主题实时免重载切换；`dark` 与 `light` 强制指定色调，但在高对比度主题（`.hc-black` / `.hc-light`）下仍自动降级保护 |
 | `teririStyle.cursor.style` | `'rainbow' \| 'solid' \| 'default'` | `'solid'` | 光标风格：自定义单色光标（默认）/ 彩虹流光 / 原生光标（完整兼容 `block-outline` 空心框光标不遮挡字符） |
 | `teririStyle.cursor.width` | `number` | `2` | 自定义光标宽度（`1–8px`，仅作用于线形光标，`default` 模式下不生效） |
-| `teririStyle.cursor.glow` | `boolean` | `false` | 是否启用光标柔和发光光晕（默认关闭，`default` 模式及高对比度主题下不生效） |
+| `teririStyle.cursor.glow` | `boolean` | `false` | 是否启用光标柔和发光光晕（默认关闭，`default` 模式以及浅色与高对比度主题下自动关闭） |
 | `teririStyle.cursor.color` | `string` | `'#00e5ff'` | 自定义单色光标颜色（仅 `cursor.style = 'solid'` 时生效） |
 | `teririStyle.typography.uiFontFamily` | `string` | `""` | 自定义 VS Code 主界面字体族；留空保持系统默认 |
 | `teririStyle.typography.hoverFontFamily` | `string` | `""` | 代码悬停提示框字体族；默认留空以继承 VS Code 原生字体 |
@@ -441,7 +443,7 @@ npm run verify:vsix
 │   ├── lint.mjs                    # 基于 TypeScript Compiler API（AST）的零依赖静态检查
 │   ├── clean-test.mjs              # 跨平台清理 out-test/ 测试编译目录
 │   └── verify-vsix.mjs             # .vsix 产物完整性与生产压缩校验
-└── test/                           # Node.js 内置 node:test 单元测试套件（含 lint.test.ts、cssQuality.test.ts、schemaConsistency.test.ts 等 16 个测试文件）
+└── test/                           # Node.js 内置 node:test 单元测试套件（含 lint.test.ts、cssQuality.test.ts、schemaConsistency.test.ts 等 17 个测试文件）
 ```
 
 ### 持续集成（CI）与精简打包说明
