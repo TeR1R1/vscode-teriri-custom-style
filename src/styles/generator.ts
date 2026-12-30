@@ -43,6 +43,11 @@ import {
 
 export { expandHomePath };
 
+/** 转义 CSS 注释文本中的闭合序列，避免路径或告警内容提前终止注释块 */
+function escapeCssCommentText(text: string): string {
+  return text.replace(/\*\//g, '* /');
+}
+
 /**
  * 根据用户配置按模块拼装最终注入的 CSS 样式文本。
  */
@@ -74,7 +79,7 @@ export function generateCss(
   }
 
   if (config.modules.glassmorphism) {
-    chunks.push(buildGlassmorphismModule(config));
+    chunks.push(buildGlassmorphismModule());
     enabledModules.push('glassmorphism');
   }
 
@@ -185,7 +190,7 @@ export function generateCss(
           const fileContent = fs.readFileSync(targetReadPath, 'utf8').trim();
           if (fileContent) {
             chunks.push(
-              `/* === 外部自定义 CSS (${displayPath}) === */\n${fileContent}`,
+              `/* === 外部自定义 CSS (${escapeCssCommentText(displayPath)}) === */\n${fileContent}`,
             );
             extraSections.push('customCssFile');
           }
@@ -257,7 +262,7 @@ export function buildPreviewCssDocument(
   if (generated.warnings.length > 0) {
     headerLines.push(` * 告警提示（${generated.warnings.length}）：`);
     for (const warning of generated.warnings) {
-      headerLines.push(` *   - ${warning}`);
+      headerLines.push(` *   - ${escapeCssCommentText(warning)}`);
     }
   } else {
     headerLines.push(' * 告警提示：无');

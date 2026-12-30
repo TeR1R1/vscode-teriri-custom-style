@@ -9,7 +9,7 @@ export { buildSharedKeyframes } from './keyframes';
 export { buildMenusModule, buildNotificationsModule } from './overlays';
 export { buildPanelModule } from './panel';
 export { buildReducedMotionRule } from './reducedMotion';
-export { buildScrollbarModule } from './scrollbar';
+export { buildScrollbarModule, LIST_ROW_EXCLUDED_SELECTORS } from './scrollbar';
 export { buildSidebarModule } from './sidebar';
 export { buildTabsModule } from './tabs';
 export { buildTitleBarModule } from './titleBar';

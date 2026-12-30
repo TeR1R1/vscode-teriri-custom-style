@@ -8,30 +8,30 @@ interface TabAnimationSpec {
 
 const TAB_ANIMATION_SPECS: Record<TabAnimationStyle, TabAnimationSpec> = {
   flip: {
-    keyframe: 'openTab1',
+    keyframe: 'teririTabFlipIn',
     origin: 'center',
     keyframesCss: [
-      '@keyframes openTab1 {',
+      '@keyframes teririTabFlipIn {',
       '  from { opacity: 0; transform: rotateX(-90deg); }',
       '  to { opacity: 1; transform: rotateX(0); }',
       '}',
     ],
   },
   scale: {
-    keyframe: 'openTab2',
+    keyframe: 'teririTabScaleIn',
     origin: 'left',
     keyframesCss: [
-      '@keyframes openTab2 {',
+      '@keyframes teririTabScaleIn {',
       '  from { opacity: 0; transform: translateX(-50%) scale(0); }',
       '  to { opacity: 1; transform: translateX(0) scale(1); }',
       '}',
     ],
   },
   slide: {
-    keyframe: 'openTab3',
+    keyframe: 'teririTabSlideIn',
     origin: 'left',
     keyframesCss: [
-      '@keyframes openTab3 {',
+      '@keyframes teririTabSlideIn {',
       '  from { opacity: 0; transform: translateX(-50%); }',
       '  to { opacity: 1; transform: translateX(0); }',
       '}',
@@ -52,11 +52,10 @@ export function buildTabsModule(config: TeririStyleConfig): string {
       ? [
           `  transform-origin: ${tabAnim.origin};`,
           `  animation: ${tabAnim.keyframe} var(--teriri-duration-base) var(--teriri-easing);`,
-          '  transition: color var(--teriri-duration-fast) var(--teriri-easing), text-shadow var(--teriri-duration-fast) var(--teriri-easing);',
         ]
       : []),
     '}',
-    '/* 悬停仅通过过渡切换文字颜色与光晕，不覆写 animation 避免鼠标移出后重播入场动画 */',
+    '/* 悬停即时切换文字颜色与光晕，避免 color/text-shadow 主线程重绘过渡与入场动画重播 */',
     '.tabs-container > .tab:hover {',
     '  color: var(--vscode-tab-hoverForeground, var(--vscode-tab-activeForeground));',
     '  text-shadow: var(--teriri-text-shadow-active);',
@@ -80,8 +79,8 @@ export function buildTabsModule(config: TeririStyleConfig): string {
 
   if (config.motion.enabled) {
     parts.push(
-      '/* 激活态仅执行 teririTabActive，避免与入场关键帧在同周期内对 transform/opacity 互相覆盖 */',
-      '.tabs-container > .tab.active {',
+      '/* 将激活脉冲下沉至子元素 .tab-label，不覆写父级 .tab 的 animation，防止标签失焦时重播入场动画 */',
+      '.tabs-container > .tab.active .tab-label {',
       '  animation: teririTabActive var(--teriri-duration-base) var(--teriri-easing);',
       '}',
       '@keyframes teririTabActive {',

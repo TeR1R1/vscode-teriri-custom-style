@@ -39,6 +39,3 @@ export const DEFAULT_STATE_FILE_PATH = path.join(
   '.teriri-custom-style',
   'state.json',
 );
-
-/** 扩展版本号标记（便于在生成样式中追踪元信息） */
-export const EXTENSION_DISPLAY_NAME = 'Teriri Custom Style';

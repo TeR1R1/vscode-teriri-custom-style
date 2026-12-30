@@ -1,7 +1,5 @@
-import { TeririStyleConfig } from '../../types';
-
 /** 模块：毛玻璃与基础透明支撑 */
-export function buildGlassmorphismModule(_config?: TeririStyleConfig): string {
+export function buildGlassmorphismModule(): string {
   const parts: string[] = [
     '/* === 模块：毛玻璃与透明背景基础支持 === */',
     '.monaco-workbench {',

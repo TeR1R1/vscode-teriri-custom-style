@@ -23,7 +23,7 @@ export function buildStatusBarModule(config: TeririStyleConfig): string {
     '  border-radius: var(--teriri-list-radius);',
     ...(config.motion.enabled
       ? [
-          '  transition: background-color var(--teriri-duration-fast) var(--teriri-easing), transform var(--teriri-duration-quick) var(--teriri-easing);',
+          '  transition: transform var(--teriri-duration-quick) var(--teriri-easing);',
         ]
       : []),
     '}',
@@ -73,7 +73,7 @@ export function buildActivityBarModule(config: TeririStyleConfig): string {
     '  border-radius: var(--teriri-list-radius);',
     ...(config.motion.enabled
       ? [
-          '  transition: transform var(--teriri-duration-fast) var(--teriri-easing), color var(--teriri-duration-fast) var(--teriri-easing);',
+          '  transition: transform var(--teriri-duration-fast) var(--teriri-easing);',
         ]
       : []),
     '}',

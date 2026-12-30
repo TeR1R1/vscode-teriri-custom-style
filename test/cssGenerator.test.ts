@@ -10,7 +10,9 @@ import {
   buildAuxiliaryBarModule,
   buildDialogsModule,
   buildPanelModule,
+  buildReducedMotionRule,
   buildTitleBarModule,
+  LIST_ROW_EXCLUDED_SELECTORS,
 } from '../src/styles/modules';
 import {
   sanitizeCssColor,
@@ -40,11 +42,11 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(result.css, /--teriri-saturate:\s*120%;/);
     assert.match(result.css, /--teriri-radius:\s*12px;/);
     assert.match(result.css, /--teriri-duration-base:\s*300ms;/);
-    assert.match(result.css, /\.monaco-workbench\.vs,/);
-    assert.match(result.css, /\.monaco-workbench\.vs-dark,/);
+    assert.match(result.css, /\.monaco-workbench\.vs \{/);
+    assert.match(result.css, /\.monaco-workbench\.vs-dark \{/);
     // 纯模块化内置标签页与滚动入场关键帧（windowTransition 默认关闭）
-    assert.match(result.css, /@keyframes openTab1/);
-    assert.match(result.css, /@keyframes scrollingAnimation4/);
+    assert.match(result.css, /@keyframes teririTabFlipIn/);
+    assert.match(result.css, /@keyframes teririListRowSlideIn/);
     assert.doesNotMatch(result.css, /@keyframes scrollingAnimation1/);
     assert.doesNotMatch(result.css, /transition-property:\s*top, left, width, height;/);
     // 减弱动态效果无障碍媒体查询
@@ -114,7 +116,7 @@ describe('样式生成器（styles/generator）', () => {
 
     assert.match(result.css, /--teriri-duration-base:\s*200ms;/);
     assert.match(result.css, /--teriri-cursor-color:\s*#ff3399;/);
-    assert.match(result.css, /animation:\s*openTab2 var\(--teriri-duration-base\)/);
+    assert.match(result.css, /animation:\s*teririTabScaleIn var\(--teriri-duration-base\)/);
     assert.match(result.css, /width:\s*4px !important;/);
     assert.match(result.css, /background:\s*var\(--teriri-cursor-color\) !important;/);
     assert.doesNotMatch(result.css, /div\.cursor::after/);
@@ -237,9 +239,21 @@ describe('样式生成器（styles/generator）', () => {
       expectedKeyframe: string;
       unusedKeyframes: string[];
     }> = [
-      { style: 'flip', expectedKeyframe: 'openTab1', unusedKeyframes: ['openTab2', 'openTab3'] },
-      { style: 'scale', expectedKeyframe: 'openTab2', unusedKeyframes: ['openTab1', 'openTab3'] },
-      { style: 'slide', expectedKeyframe: 'openTab3', unusedKeyframes: ['openTab1', 'openTab2'] },
+      {
+        style: 'flip',
+        expectedKeyframe: 'teririTabFlipIn',
+        unusedKeyframes: ['teririTabScaleIn', 'teririTabSlideIn'],
+      },
+      {
+        style: 'scale',
+        expectedKeyframe: 'teririTabScaleIn',
+        unusedKeyframes: ['teririTabFlipIn', 'teririTabSlideIn'],
+      },
+      {
+        style: 'slide',
+        expectedKeyframe: 'teririTabSlideIn',
+        unusedKeyframes: ['teririTabFlipIn', 'teririTabScaleIn'],
+      },
     ];
 
     for (const item of cases) {
@@ -319,7 +333,7 @@ describe('样式生成器（styles/generator）', () => {
     // 浅色主题亮度收敛至不超过 105%
     assert.match(
       autoResult.css,
-      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-brightness:\s*105%;/,
+      /\.monaco-workbench\.vs \{[\s\S]*?--teriri-brightness:\s*105%;/,
     );
     // 高对比度主题使用 --vscode-contrastBorder 与高不透明度
     assert.match(
@@ -398,7 +412,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(defaultResult.css, /text-shadow:\s*var\(--teriri-text-shadow-active\);/);
     assert.match(
       defaultResult.css,
-      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-text-shadow-active:\s*none;/,
+      /\.monaco-workbench\.vs \{[\s\S]*?--teriri-text-shadow-active:\s*none;/,
     );
 
     // 主动开启 cursor.glow 时收敛光晕强度并通过非高对比度作用域彻底隔离高对比度主题
@@ -577,7 +591,7 @@ describe('样式生成器（styles/generator）', () => {
     );
     const { css } = generateCss(config);
 
-    // 彩虹光标使用伪元素合成层单属性 opacity 动画，收敛 will-change 为 opacity，无恒定 transform 与 filter: blur
+    // 彩虹光标使用伪元素合成层单属性 opacity 动画，限定聚焦态编辑器且无冗余 will-change 与 filter: blur
     const rainbowKf = css.match(/@keyframes teririRainbowCursor \{[\s\S]*?\n\}/);
     assert.ok(rainbowKf, '彩虹光标开启时应定义 @keyframes teririRainbowCursor');
     assert.doesNotMatch(rainbowKf[0], /background-position/);
@@ -585,8 +599,9 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(rainbowKf[0], /transform/);
     assert.match(
       css,
-      /\.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*will-change:\s*opacity;/,
+      /\.monaco-editor\.focused \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*animation:\s*teririRainbowCursor/,
     );
+    assert.doesNotMatch(css, /will-change:\s*opacity/);
     assert.doesNotMatch(css, /will-change:\s*transform,\s*opacity/);
     assert.doesNotMatch(css, /div\.cursor::after \{[^}]*filter:\s*blur/);
 
@@ -617,7 +632,7 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.match(
       css,
-      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.overflowingOverlayWidgets \.suggest-details \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
+      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.monaco-editor \.contentWidgets \.editor-widget\.suggest-widget,\n\.overflowingContentWidgets \.suggest-details-container > \.suggest-details,\n\.monaco-editor \.contentWidgets \.suggest-details-container > \.suggest-details \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/,
     );
 
     // prefers-reduced-motion 严禁使用 .monaco-workbench * 全局通配符
@@ -734,7 +749,7 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.match(
       css,
-      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.overflowingOverlayWidgets \.suggest-details \{[^}]*padding:\s*var\(--teriri-overlay-padding-compact\);/,
+      /\.overflowingContentWidgets \.editor-widget\.suggest-widget,\n\.monaco-editor \.contentWidgets \.editor-widget\.suggest-widget,\n\.overflowingContentWidgets \.suggest-details-container > \.suggest-details,\n\.monaco-editor \.contentWidgets \.suggest-details-container > \.suggest-details \{[^}]*border-radius:\s*var\(--teriri-overlay-radius\);/,
     );
     assert.match(css, /\.monaco-hover:not\(\.hidden\) \{[^}]*backdrop-filter:\s*var\(--teriri-backdrop-subtle\);/);
     assert.match(
@@ -864,7 +879,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(css, /^div\.cursor\.monaco-mouse-cursor-text \{/m);
     assert.match(
       css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*animation:\s*teririRainbowCursor/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor\.focused \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*animation:\s*teririRainbowCursor/,
     );
     assert.doesNotMatch(css, /^div\.cursor \{[^}]*animation:/m);
   });
@@ -994,19 +1009,18 @@ describe('样式生成器（styles/generator）', () => {
     assert.ok(paneHeaderMatch, '应存在 .part.auxiliarybar .pane-header 规则');
     assert.doesNotMatch(paneHeaderMatch[1], /\btransition\s*:/);
 
-    // 4. 窗口平移选择器精确收敛，移除根容器 :has()、宽泛 div[style*=""] 与通配符 * 排除列表
+    // 4. 窗口平移选择器包含分割线拖拽保护与后代终端容器排除，移除宽泛 div[style*=""] 与通配符 * 排除列表
     assert.match(
       css,
-      /\.split-view-container > \.split-view-view:not\(:has\(> \.terminal-outer-container\)\) \{\n  transition-property: top, left, width, height;/,
+      /\.monaco-workbench:not\(:has\(\.monaco-sash\.active\)\) \.split-view-container > \.split-view-view:not\(:has\(\.terminal-outer-container, \.terminal-editor\)\) \{\n  transition-property: top, left, width, height;/,
     );
-    assert.doesNotMatch(css, /\.monaco-workbench:not\(:has\(\.monaco-sash\.active\)\)/);
     assert.doesNotMatch(css, /div\[style\*="top"\]/);
     assert.doesNotMatch(css, /\.editor-scrollable \*/);
 
-    // 5. 标签页激活态仅执行 teririTabActive，扩展列表无死 transition
+    // 5. 标签页激活脉冲下沉至 .tab.active .tab-label（避免失焦重播入场），扩展列表无死 transition
     assert.match(
       css,
-      /\.tabs-container > \.tab\.active \{\n  animation: teririTabActive var\(--teriri-duration-base\) var\(--teriri-easing\);\n\}/,
+      /\.tabs-container > \.tab\.active \.tab-label \{\n  animation: teririTabActive var\(--teriri-duration-base\) var\(--teriri-easing\);\n\}/,
     );
     assert.doesNotMatch(
       css,
@@ -1104,7 +1118,7 @@ describe('样式生成器（styles/generator）', () => {
     assert.doesNotMatch(allOffReduced[0], /animation-duration/);
     assert.doesNotMatch(allOffReduced[0], /transition-duration/);
 
-    // 2. 开启彩虹光标、Emoji 指示与窗口过渡时，精确输出对应降级选择器与 will-change: auto !important
+    // 2. 开启彩虹光标、Emoji 指示与窗口过渡时，精确输出对应降级选择器且不残留冗余 will-change: auto
     const richConfig = parseConfig(
       createMapConfigReader({
         'cursor.style': 'rainbow',
@@ -1119,12 +1133,13 @@ describe('样式生成器（styles/generator）', () => {
     assert.ok(richReduced);
     assert.match(
       richReduced[0],
-      /\.split-view-container > \.split-view-view:not\(:has\(> \.terminal-outer-container\)\)/,
+      /\.monaco-workbench:not\(:has\(\.monaco-sash\.active\)\) \.split-view-container > \.split-view-view:not\(:has\(\.terminal-outer-container, \.terminal-editor\)\)/,
     );
     assert.match(
       richReduced[0],
-      /\.monaco-editor \.cursors-layer > div\.cursor::before \{\n    will-change: auto !important;\n  \}/,
+      /\.monaco-editor\.focused \.cursors-layer > div\.cursor::before/,
     );
+    assert.doesNotMatch(richReduced[0], /will-change:\s*auto !important/);
     assert.match(richReduced[0], /span\.monaco-icon-name-container::after/);
     assert.match(
       richReduced[0],
@@ -1218,7 +1233,7 @@ describe('样式生成器（styles/generator）', () => {
     }
   });
 
-  it('虚拟列表排除矩阵应统一覆盖 5 类新增目标与既有排除项，且首屏抑制兼容 translate3d', () => {
+  it('虚拟列表排除矩阵应统一覆盖全部 14 类排除目标，合并重复块为 3 组且清理 4 条死规则', () => {
     const { css } = generateCss(parseConfig(createMapConfigReader({})));
     const expectedExclusions = [
       '.explorer-folders-view .monaco-list-row',
@@ -1231,10 +1246,16 @@ describe('样式生成器（styles/generator）', () => {
       '.settings-tree-container .monaco-list-row',
       '.quick-input-list .monaco-list-row',
       '.monaco-editor .overflowingContentWidgets .monaco-list-row',
+      '.notifications-list-container .monaco-list-row',
+      '.monaco-select-box-dropdown-container .monaco-list-row',
+      '.peekview-widget .monaco-list-row',
+      '.monaco-editor .contentWidgets .monaco-list-row',
     ];
 
-    const listNotBlocks = [...css.matchAll(/\.monaco-list-row:not\(([\s\S]*?)\)(?::hover|\.focused)? \{/g)];
-    assert.equal(listNotBlocks.length, 4, '应包含过渡、悬停、聚焦与滑入动画 4 组统一的 :not(...) 排除块');
+    assert.equal(LIST_ROW_EXCLUDED_SELECTORS.length, 14);
+    const scrollbarSection = css.split('/* === 模块：滚动条与列表滚动/聚焦 === */')[1]?.split('/* === ')[0] ?? '';
+    const listNotBlocks = [...scrollbarSection.matchAll(/\.monaco-list-row:not\(([\s\S]*?)\)(?::hover|\.focused)? \{/g)];
+    assert.equal(listNotBlocks.length, 3, '应合并为过渡+入场、悬停与聚焦共 3 组统一的 :not(...) 排除块');
     for (const block of listNotBlocks) {
       for (const selector of expectedExclusions) {
         assert.ok(
@@ -1244,11 +1265,9 @@ describe('样式生成器（styles/generator）', () => {
       }
     }
 
-    // 首屏动画抑制同步匹配 top: 0px 与 translate3d(0px, 0px, 0px)
-    assert.match(
-      css,
-      /\.quick-input-widget \.monaco-list-rows\[style\*="top: 0px;"\] \.monaco-list-row,\n\.quick-input-widget \.monaco-list-rows\[style\*="translate3d\(0px, 0px, 0px\)"\] \.monaco-list-row,\n\.settings-tree-container \.monaco-list-rows\[style\*="top: 0px;"\] \.monaco-list-row,\n\.settings-tree-container \.monaco-list-rows\[style\*="translate3d\(0px, 0px, 0px\)"\] \.monaco-list-row \{\n  animation-duration: 0ms;\n\}/,
-    );
+    // 已清理针对已排除容器的 4 条 [style*=...] 首屏死规则
+    assert.doesNotMatch(css, /\.quick-input-widget \.monaco-list-rows\[style\*=/);
+    assert.doesNotMatch(css, /\.settings-tree-container \.monaco-list-rows\[style\*=/);
   });
 
   it('主题语义与高对比度无障碍防护：输入框隔离高对比度与重命名框、活动标签引用变量、状态栏保留调试与无文件夹语义色', () => {
@@ -1367,18 +1386,18 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.doesNotMatch(css, /\.notifications-toasts \.notification-toast div \{/);
 
-    // 4. 命令面板响应式 top 偏移与视口剩余高度 max-height 约束
+    // 4. 命令面板克制 top 偏移与外层视口剩余高度 max-height 约束，不覆写内部 .monaco-list 高度
     const quickInputBlock = css.match(/div\.quick-input-widget \{\n([\s\S]*?)\n\}/);
     assert.ok(quickInputBlock);
     assert.doesNotMatch(quickInputBlock[1], /top:\s*20vh/);
-    assert.match(quickInputBlock[1], /top:\s*clamp\(32px, 14vh, 160px\) !important;/);
+    assert.match(quickInputBlock[1], /top:\s*clamp\(24px, 8vh, 96px\) !important;/);
     assert.match(
       quickInputBlock[1],
-      /max-height:\s*calc\(100vh - clamp\(32px, 14vh, 160px\) - 24px\);/,
+      /max-height:\s*calc\(100vh - clamp\(24px, 8vh, 96px\) - 24px\);/,
     );
-    assert.match(
+    assert.doesNotMatch(
       css,
-      /div\.quick-input-widget \.quick-input-list \.monaco-list \{\n  max-height: calc\(100vh - clamp\(32px, 14vh, 160px\) - 104px\) !important;\n\}/,
+      /div\.quick-input-widget \.quick-input-list \.monaco-list/,
     );
 
     // 5. 关闭动效后静态浮层解耦与高度约束依然完整保留
@@ -1387,7 +1406,7 @@ describe('样式生成器（styles/generator）', () => {
     ).css;
     assert.match(staticCss, /\.peekview-widget \.body::before \{/);
     assert.match(staticCss, /\.monaco-menu-container::before \{/);
-    assert.match(staticCss, /max-height:\s*calc\(100vh - clamp\(32px, 14vh, 160px\) - 24px\);/);
+    assert.match(staticCss, /max-height:\s*calc\(100vh - clamp\(24px, 8vh, 96px\) - 24px\);/);
   });
 
   it('第 15 模块顶部自定义标题栏应受 modules.titleBar 独立控制、具备高对比度降级、保留拖拽区与窗口控件安全约束并按需注册减弱动态效果', () => {
@@ -1550,11 +1569,11 @@ describe('样式生成器（styles/generator）', () => {
 
     assert.match(
       rainbowResult.css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*position:\s*absolute;/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor\.focused \.cursors-layer:not\(\.cursor-block-outline-style\) > div\.cursor::before \{[^}]*position:\s*absolute;/,
     );
     assert.match(
       rainbowResult.css,
-      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor \.cursors-layer\.cursor-block-outline-style > div\.cursor::before \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*border:\s*1px solid #ff00ff;/,
+      /\.monaco-workbench:not\(\.hc-black\):not\(\.hc-light\) \.monaco-editor\.focused \.cursors-layer\.cursor-block-outline-style > div\.cursor::before \{[^}]*position:\s*absolute;[^}]*background:\s*transparent !important;[^}]*border:\s*1px solid #ff00ff;/,
     );
     assert.match(
       rainbowResult.css,
@@ -1570,11 +1589,11 @@ describe('样式生成器（styles/generator）', () => {
     assert.match(rootBlock[1], /--teriri-cursor-color:\s*#00e5ff;/);
     assert.match(
       defaultResult.css,
-      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-cursor-color:\s*#006d77;/,
+      /\.monaco-workbench\.vs \{[\s\S]*?--teriri-cursor-color:\s*#006d77;/,
     );
     assert.match(
       defaultResult.css,
-      /\.monaco-workbench\.vs-dark, \.monaco-workbench\.hc-black \{[\s\S]*?--teriri-cursor-color:\s*#00e5ff;/,
+      /\.monaco-workbench\.vs-dark \{[\s\S]*?--teriri-cursor-color:\s*#00e5ff;/,
     );
 
     // 2. 大写默认值 #00E5FF 与浅色主题（theme.mode='light' 及 auto 探测浅色）均自动输出 #006d77
@@ -1603,11 +1622,11 @@ describe('样式生成器（styles/generator）', () => {
     );
     assert.match(
       customColorResult.css,
-      /\.monaco-workbench\.vs, \.monaco-workbench\.hc-light \{[\s\S]*?--teriri-cursor-color:\s*#ff3399;/,
+      /\.monaco-workbench\.vs \{[\s\S]*?--teriri-cursor-color:\s*#ff3399;/,
     );
     assert.match(
       customColorResult.css,
-      /\.monaco-workbench\.vs-dark, \.monaco-workbench\.hc-black \{[\s\S]*?--teriri-cursor-color:\s*#ff3399;/,
+      /\.monaco-workbench\.vs-dark \{[\s\S]*?--teriri-cursor-color:\s*#ff3399;/,
     );
 
     // 4. 标签页悬停使用标签页语义变量（不再复用 --teriri-text-glow），并在高对比度下关闭 .tab.active 内阴影
@@ -1644,5 +1663,172 @@ describe('样式生成器（styles/generator）', () => {
       reducedBlock[0],
       /\.context-view\.monaco-component:not\(:has\(\.monaco-menu-container, \.monaco-hover, \.action-widget, \.monaco-inputbox-message\)\)/,
     );
+  });
+
+  it('零模糊真 none 降级、恒等滤镜剔除、动效关闭时长归零与私有背景变量按需输出应准确生效', () => {
+    // 1. blur=0 且 brightness=100、saturate=100 时全部 backdrop 令牌降级为 none
+    const zeroBlurResult = generateCss(
+      parseConfig(
+        createMapConfigReader({
+          'visual.blur': 0,
+          'visual.brightness': 100,
+          'visual.saturate': 100,
+        }),
+      ),
+    );
+    assert.match(zeroBlurResult.css, /--teriri-backdrop:\s*none;/);
+    assert.match(zeroBlurResult.css, /--teriri-backdrop-soft:\s*none;/);
+    assert.match(zeroBlurResult.css, /--teriri-backdrop-strong:\s*none;/);
+    assert.doesNotMatch(zeroBlurResult.css, /blur\(0px\)/);
+
+    // 2. blur=0、brightness=120、saturate=100 时仅保留有效 brightness 滤镜，剔除 blur 与 saturate
+    const partialFilterResult = generateCss(
+      parseConfig(
+        createMapConfigReader({
+          'visual.blur': 0,
+          'visual.brightness': 120,
+          'visual.saturate': 100,
+        }),
+      ),
+    );
+    assert.match(
+      partialFilterResult.css,
+      /--teriri-backdrop:\s*brightness\(var\(--teriri-brightness\)\);/,
+    );
+    assert.doesNotMatch(partialFilterResult.css, /blur\(var\(--teriri-blur/);
+    assert.doesNotMatch(partialFilterResult.css, /saturate\(var\(--teriri-saturate\)\)/);
+
+    // 3. motion.enabled=false 时 4 个时长变量归零为 0ms，且关闭单模块时剔除对应私有背景变量并保留公共令牌
+    const staticTrimmedResult = generateCss(
+      parseConfig(
+        createMapConfigReader({
+          'motion.enabled': false,
+          'modules.statusBar': false,
+          'modules.activityBar': false,
+          'modules.titleBar': false,
+          'modules.panel': false,
+          'modules.editor': false,
+          'modules.menus': false,
+        }),
+      ),
+    );
+    assert.match(staticTrimmedResult.css, /--teriri-duration-base:\s*0ms;/);
+    assert.match(staticTrimmedResult.css, /--teriri-duration-fast:\s*0ms;/);
+    assert.match(staticTrimmedResult.css, /--teriri-duration-quick:\s*0ms;/);
+    assert.match(staticTrimmedResult.css, /--teriri-duration-slow:\s*0ms;/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-statusbar-bg:/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-statusbar-debugging-bg:/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-statusbar-nofolder-bg:/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-activitybar-bg:/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-titlebar-bg:/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-panel-bg:/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-sticky-bg:/);
+    assert.doesNotMatch(staticTrimmedResult.css, /--teriri-submenu-bg:/);
+    // 公共扩展令牌仍在 :root 完整保留
+    assert.match(staticTrimmedResult.css, /--teriri-blur:/);
+    assert.match(staticTrimmedResult.css, /--teriri-opacity:/);
+    assert.match(staticTrimmedResult.css, /--teriri-backdrop:/);
+    assert.match(staticTrimmedResult.css, /--teriri-surface-bg:/);
+    assert.match(staticTrimmedResult.css, /--teriri-chrome-bg:/);
+    assert.match(staticTrimmedResult.css, /--teriri-border-color:/);
+    assert.match(staticTrimmedResult.css, /--teriri-shadow-color:/);
+    assert.match(staticTrimmedResult.css, /--teriri-radius:/);
+  });
+
+  it('清洗器边界加固：拒绝伪元素、非法颜色函数参数、!important 或空段字体及控制字符', () => {
+    // 伪元素选择器拒绝
+    assert.equal(sanitizeCssSelector('span.mtk8::after', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8::before', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8:before', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8:after', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8:first-line', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span.mtk8:first-letter', 'span.mtk8'), 'span.mtk8');
+    // 属性字符串内含 :: 或 :before 合法放行
+    assert.equal(
+      sanitizeCssSelector('span[data-token="a::b"]', 'span.mtk8'),
+      'span[data-token="a::b"]',
+    );
+
+    // 颜色函数参数校验
+    assert.equal(sanitizeCssColor('var(foo)', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('rgb(not-a-color)', '#00e5ff'), '#00e5ff');
+    assert.equal(
+      sanitizeCssColor('var(--none, 0 0 999px red, 0 0 999px blue)', '#00e5ff'),
+      '#00e5ff',
+    );
+    assert.equal(sanitizeCssColor('var(--my-color, )', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('var(--my-color, #00e5ff)', '#00e5ff'), 'var(--my-color, #00e5ff)');
+    assert.equal(
+      sanitizeCssColor('var(--my-color, rgb(0, 229, 255))', '#00e5ff'),
+      'var(--my-color, rgb(0, 229, 255))',
+    );
+    assert.equal(sanitizeCssColor('oklch(0.7 0.15 180 / 80%)', '#00e5ff'), 'oklch(0.7 0.15 180 / 80%)');
+
+    // 字体族空段与 !important 拒绝
+    assert.equal(sanitizeFontFamily('"Fira Code" !important', ''), '');
+    assert.equal(sanitizeFontFamily('a, , b', ''), '');
+    assert.equal(sanitizeFontFamily(', sans-serif', ''), '');
+    assert.equal(sanitizeFontFamily('sans-serif, ', ''), '');
+    assert.equal(
+      sanitizeFontFamily('"Font, Name", sans-serif', ''),
+      '"Font, Name", sans-serif',
+    );
+
+    // \f 及 ASCII 控制字符在三类清洗器中均被拒绝
+    assert.equal(sanitizeCssSelector('span.mtk4\f', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeCssSelector('span\u0000.mtk4', 'span.mtk8'), 'span.mtk8');
+    assert.equal(sanitizeFontFamily('Arial\f, sans-serif', ''), '');
+    assert.equal(sanitizeFontFamily('Arial\u001b', ''), '');
+    assert.equal(sanitizeCssColor('#00e5ff\f', '#00e5ff'), '#00e5ff');
+    assert.equal(sanitizeCssColor('rgb(0, 229, 255)\u007f', '#00e5ff'), '#00e5ff');
+  });
+
+  it('含 */ 闭合序列的外部 CSS 路径与预览告警应正确转义且保持注释配平', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teriri-comment-escape-'));
+    const starDir = path.join(tmpDir, 'a*');
+    fs.mkdirSync(starDir, { recursive: true });
+    const customFile = path.join(starDir, 'extra.css');
+    fs.writeFileSync(customFile, '.safe-after-comment { opacity: 0.85; }', 'utf8');
+
+    try {
+      const config = parseConfig(
+        createMapConfigReader({
+          customCssPath: customFile,
+        }),
+      );
+      const generated = generateCss(config);
+      assert.equal(generated.warnings.length, 0);
+      assert.match(generated.css, /\/\* === 外部自定义 CSS \(.*a\* \/extra\.css\) === \*\//);
+      assert.match(generated.css, /\.safe-after-comment \{ opacity: 0\.85; \}/);
+
+      // 缺失文件含 */ 路径时，预览文档头部注释中的告警同样被安全转义
+      const missingPath = path.join(starDir, 'missing.css');
+      const preview = buildPreviewCssDocument(
+        parseConfig(createMapConfigReader({ customCssPath: missingPath })),
+      );
+      assert.equal(preview.warnings.length, 1);
+      assert.match(preview.content, /a\* \/missing\.css/);
+      // 头部仅在末尾有一处合法注释闭合
+      const headerEndIdx = preview.content.indexOf('*/');
+      assert.ok(headerEndIdx > 0);
+      assert.ok(
+        preview.content.slice(0, headerEndIdx).includes('a* /missing.css'),
+        '含 */ 的告警文本不得提前闭合预览文档头注释',
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('无障碍降级列表行选择器应与 scrollbar 14 项排除清单完全一致且无裸 .monaco-list-row', () => {
+    const reducedCss = buildReducedMotionRule(parseConfig(createMapConfigReader({})));
+    assert.doesNotMatch(reducedCss, /^\s*\.monaco-list-row,\s*$/m);
+    assert.match(reducedCss, /\.monaco-list-row:not\(/);
+    for (const excluded of LIST_ROW_EXCLUDED_SELECTORS) {
+      assert.ok(
+        reducedCss.includes(excluded),
+        `buildReducedMotionRule 应包含 ${excluded}`,
+      );
+    }
   });
 });
