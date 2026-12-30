@@ -1,6 +1,10 @@
 name: Stitch Auto Merge
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  # 仅用于首次将 workflow_run 落地 main 的临时自举触发器，将在下一 PR 移除
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
@@ -10,17 +14,84 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  validate-and-auto-merge:
+  auto-merge:
+    name: Verify & Squash Auto-Merge Stitch PR
     if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'stitch/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify PR metadata and squash merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          EVENT_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+
+          PR_NUMBER="$EVENT_PR_NUMBER"
+          if [ -z "$PR_NUMBER" ]; then
+            PR_NUMBER="$(gh pr list --repo "$REPO" --head "$HEAD_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          fi
+
+          if [ -z "$PR_NUMBER" ]; then
+            echo "未找到与分支 ${HEAD_BRANCH} 关联的打开状态 PR，跳过自动合入。"
+            exit 0
+          fi
+
+          PR_JSON="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json state,isDraft,author,headRefOid)"
+          PR_STATE="$(printf '%s' "$PR_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(d.state ?? '');")"
+          IS_DRAFT="$(printf '%s' "$PR_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(String(Boolean(d.isDraft)));")"
+          AUTHOR_LOGIN="$(printf '%s' "$PR_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(d.author?.login ?? '');")"
+          CURRENT_SHA="$(printf '%s' "$PR_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(d.headRefOid ?? '');")"
+
+          if [ "$PR_STATE" != "OPEN" ]; then
+            echo "PR #${PR_NUMBER} 当前状态为 ${PR_STATE}，跳过自动合入。"
+            exit 0
+          fi
+
+          if [ "$IS_DRAFT" != "false" ]; then
+            echo "PR #${PR_NUMBER} 仍处于草稿状态，跳过自动合入。"
+            exit 0
+          fi
+
+          case "$AUTHOR_LOGIN" in
+            "google-labs-stitch[bot]"|"app/google-labs-stitch"|"google-labs-stitch")
+              ;;
+            *)
+              echo "PR #${PR_NUMBER} 作者（${AUTHOR_LOGIN}）非 Stitch 机器人，跳过自动合入。"
+              exit 0
+              ;;
+          esac
+
+          if [ "$CURRENT_SHA" != "$HEAD_SHA" ]; then
+            echo "PR #${PR_NUMBER} 当前提交（${CURRENT_SHA}）与已通过 CI 的提交（${HEAD_SHA}）不一致，中止自动合入。"
+            exit 0
+          fi
+
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch
+
+  # 仅用于首次将 workflow_run 落地 main 的临时自举任务，将在下一 PR 移除
+  bootstrap-auto-merge:
+    name: Bootstrap Verify & Squash Auto-Merge Stitch PR
+    if: >-
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft &&
       startsWith(github.head_ref, 'stitch/') &&
       (github.event.pull_request.user.login == 'google-labs-stitch[bot]' || github.event.pull_request.user.login == 'app/google-labs-stitch')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,12 +103,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
-            npm ci
-          else
-            npm install --no-package-lock --legacy-peer-deps
-          fi
+        run: npm ci
 
       - name: Lint
         run: npm run lint
@@ -58,6 +124,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh pr merge "$PR_NUMBER" --squash --delete-branch || \
-            gh pr merge "$PR_NUMBER" --squash --auto --delete-branch
+        run: gh pr merge "$PR_NUMBER" --squash --delete-branch

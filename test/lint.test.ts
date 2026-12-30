@@ -117,4 +117,90 @@ describe('基于 TypeScript AST 的静态检查规则（scripts/lint.mjs）', ()
     const testErrors = lintTypeScriptSource(code, 'test/sample.test.ts');
     assert.deepEqual(testErrors, []);
   });
+
+  it('应拦截 console.{log,debug,info,warn,error,trace} 及其全局对象、括号下标、解构与别名绕过写法', async () => {
+    const { lintTypeScriptSource } = await loadLintModule();
+    const code = [
+      'console.debug("d");',
+      'console.info("i");',
+      'console.warn("w");',
+      'console.error("e");',
+      'console.trace("t");',
+      'globalThis.console.log("g1");',
+      'window.console.warn("g2");',
+      'self.console["error"]("g3");',
+      'globalThis["console"][("debug")]("g4");',
+      'console[("log")]("p1");',
+      '(console)[(`info`)]("p2");',
+      'const { log } = console;',
+      'const { warn: w } = globalThis.console;',
+      'const c = console;',
+      'const fn = console.error;',
+      'let alias: unknown; alias = window.console;',
+      'export { log, w, c, fn, alias };',
+    ].join('\n');
+
+    const errors = lintTypeScriptSource(code, 'src/bypassConsole.ts');
+    assert.equal(errors.length, 16);
+    assert.ok(errors.some((e) => e.includes(':1 ') && e.includes('console.debug')));
+    assert.ok(errors.some((e) => e.includes(':2 ') && e.includes('console.info')));
+    assert.ok(errors.some((e) => e.includes(':3 ') && e.includes('console.warn')));
+    assert.ok(errors.some((e) => e.includes(':4 ') && e.includes('console.error')));
+    assert.ok(errors.some((e) => e.includes(':5 ') && e.includes('console.trace')));
+    assert.ok(errors.some((e) => e.includes(':6 ') && e.includes('console.log')));
+    assert.ok(errors.some((e) => e.includes(':9 ') && e.includes('console.debug')));
+    assert.ok(errors.some((e) => e.includes(':10 ') && e.includes('console.log')));
+    assert.ok(errors.some((e) => e.includes(':12 ') && e.includes('console')));
+    assert.ok(errors.some((e) => e.includes(':14 ') && e.includes('console')));
+    assert.ok(errors.some((e) => e.includes(':15 ') && e.includes('console.error')));
+    assert.ok(errors.some((e) => e.includes(':16 ') && e.includes('console')));
+  });
+
+  it('应在 src/ 与 test/ 中禁止 @ts-ignore 注释指令，同时允许 @ts-expect-error 与字符串字面量', async () => {
+    const { lintTypeScriptSource } = await loadLintModule();
+    const badCode = [
+      '// @ts-ignore 忽略类型检查',
+      'const a = 1;',
+      '/* 多行注释中的 @ts-ignore 指令 */',
+      'export const b = a;',
+    ].join('\n');
+
+    const srcErrors = lintTypeScriptSource(badCode, 'src/tsIgnore.ts');
+    assert.equal(srcErrors.length, 2);
+    assert.ok(srcErrors.some((e) => e.includes('src/tsIgnore.ts:1') && e.includes('@ts-ignore')));
+    assert.ok(srcErrors.some((e) => e.includes('src/tsIgnore.ts:3') && e.includes('@ts-ignore')));
+
+    const testErrors = lintTypeScriptSource(badCode, 'test/tsIgnore.test.ts');
+    assert.equal(testErrors.length, 2);
+
+    const safeCode = [
+      '// @ts-expect-error 合法的预期错误标注',
+      'const msg = "@ts-ignore 出现在字符串中不应误报";',
+      'const tpl = `模板字符串中的 @ts-ignore 不应误报`;',
+      'export { msg, tpl };',
+    ].join('\n');
+    assert.deepEqual(lintTypeScriptSource(safeCode, 'src/safeComments.ts'), []);
+  });
+
+  it('应支持按 JS AST 扫描 .mjs 构建与校验脚本：拦截 debugger，放行 CLI console 输出', async () => {
+    const { lintTypeScriptSource } = await loadLintModule();
+    const cleanScript = [
+      'export function run() {',
+      '  console.log("CLI 状态输出");',
+      '  console.error("CLI 错误输出");',
+      '}',
+    ].join('\n');
+    assert.deepEqual(lintTypeScriptSource(cleanScript, 'scripts/tool.mjs'), []);
+    assert.deepEqual(lintTypeScriptSource(cleanScript, 'esbuild.config.mjs'), []);
+
+    const debugScript = [
+      'export function run() {',
+      '  debugger;',
+      '  console.log("ok");',
+      '}',
+    ].join('\n');
+    const errors = lintTypeScriptSource(debugScript, 'scripts/debugTool.mjs');
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].includes('scripts/debugTool.mjs:2') && errors[0].includes('debugger'));
+  });
 });

@@ -14,6 +14,12 @@ const REQUIRED_ENTRIES = [
   'extension/dist/uninstall.js',
 ];
 
+const REQUIRED_DOC_RULES = [
+  { label: 'extension/README.md', pattern: /^extension\/readme\.md$/i },
+  { label: 'extension/LICENSE', pattern: /^extension\/license(?:\.(?:txt|md))?$/i },
+  { label: 'extension/CHANGELOG.md', pattern: /^extension\/changelog\.md$/i },
+];
+
 const FORBIDDEN_PREFIX_RULES = [
   { prefix: 'extension/Style/', reason: '遗留外置样式资产' },
   { prefix: 'extension/Animate/', reason: '遗留外置样式资产' },
@@ -21,7 +27,13 @@ const FORBIDDEN_PREFIX_RULES = [
   { prefix: 'extension/test/', reason: '测试代码目录' },
   { prefix: 'extension/out-test/', reason: '测试编译产物目录' },
   { prefix: 'extension/scripts/', reason: '开发辅助脚本文件' },
+  { prefix: 'extension/.github/', reason: 'GitHub 工作流与配置目录' },
+  { prefix: 'extension/.vscode/', reason: '编辑器本地配置目录' },
+  { prefix: 'extension/Preview/', reason: '预览截图目录' },
+  { prefix: 'extension/node_modules/', reason: '依赖包目录' },
 ];
+
+const FORBIDDEN_FILE_NAMES = new Set(['.DS_Store', 'Thumbs.db']);
 
 /**
  * 纯 Node.js ZIP 中央目录解析器（跨平台，无需依赖外部 unzip 命令）。
@@ -96,34 +108,33 @@ function extractEntryText(buffer, entry) {
   );
 }
 
-function resolveVsixPath() {
+function resolveVsixPath(cliArg) {
+  if (typeof cliArg === 'string' && cliArg.trim().length > 0) {
+    const explicitPath = path.resolve(process.cwd(), cliArg);
+    if (!fs.existsSync(explicitPath)) {
+      throw new Error(`指定的 VSIX 安装包不存在：${explicitPath}`);
+    }
+    return explicitPath;
+  }
+
   const pkg = JSON.parse(
     fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'),
   );
   const expectedPath = path.join(repoRoot, `${pkg.name}-${pkg.version}.vsix`);
-  if (fs.existsSync(expectedPath)) {
-    return expectedPath;
-  }
-
-  const candidates = fs
-    .readdirSync(repoRoot)
-    .filter((f) => f.endsWith('.vsix'))
-    .map((f) => path.join(repoRoot, f));
-
-  if (candidates.length === 0) {
+  if (!fs.existsSync(expectedPath)) {
     throw new Error(
-      `未在仓库根目录找到 .vsix 安装包（期望文件：${path.basename(expectedPath)}），请先执行 npm run package。`,
+      `未在仓库根目录找到当前版本 VSIX 安装包（期望文件：${path.basename(expectedPath)}），请先执行 npm run package。`,
     );
   }
 
-  candidates.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-  return candidates[0];
+  return expectedPath;
 }
 
 function main() {
-  const vsixPath = resolveVsixPath();
+  const vsixPath = resolveVsixPath(process.argv[2]);
   const buffer = fs.readFileSync(vsixPath);
   const entries = readZipEntries(buffer);
+  const entryNames = [...entries.keys()];
   const errors = [];
 
   for (const required of REQUIRED_ENTRIES) {
@@ -132,11 +143,20 @@ function main() {
     }
   }
 
-  for (const name of entries.keys()) {
+  for (const docRule of REQUIRED_DOC_RULES) {
+    if (!entryNames.some((name) => docRule.pattern.test(name))) {
+      errors.push(`缺失必需文档文件：${docRule.label}`);
+    }
+  }
+
+  for (const name of entryNames) {
     for (const rule of FORBIDDEN_PREFIX_RULES) {
       if (name.startsWith(rule.prefix)) {
         errors.push(`包含不应打包的${rule.reason}：${name}`);
       }
+    }
+    if (name.split('/').some((segment) => FORBIDDEN_FILE_NAMES.has(segment))) {
+      errors.push(`包含不应打包的操作系统元数据文件：${name}`);
     }
     if (name.endsWith('.map')) {
       errors.push(`包含不应打包的 sourcemap 文件：${name}`);
